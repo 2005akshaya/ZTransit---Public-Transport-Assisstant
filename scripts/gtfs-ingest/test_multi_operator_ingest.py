@@ -17,7 +17,13 @@ from pathlib import Path
 
 import psycopg
 
-from import_gtfs import inspect_city_db, load_into_postgres, rollback_operator_source
+from import_gtfs import (
+    _archive_snapshot_atomic,
+    _verify_snapshot_archive,
+    inspect_city_db,
+    load_into_postgres,
+    rollback_operator_source,
+)
 from validate_gtfs import validate_gtfs_archive
 
 PROD_DB_URL = os.getenv(
@@ -612,6 +618,18 @@ class TestMultiOperatorIngestionHardened(unittest.TestCase):
             warn_rules = {w["rule"] for w in rep_edge["warnings"]}
             self.assertIn("DUPLICATE_CALENDAR_SERVICE_ID", err_rules)
             self.assertIn("UNEXPECTED_ROUTE_TYPE", warn_rules)
+
+            # 8. Phase 3T: Snapshot corruption & atomic replacement verification
+            snap_file = snap_dir / "chennai" / "src-op-3s" / f"{rep_v1['sha256']}.zip"
+            self.assertTrue(_verify_snapshot_archive(snap_file, rep_v1["sha256"]))
+            # Corrupt the snapshot on disk and verify _verify_snapshot_archive rejects it
+            snap_file.write_bytes(b"corrupted-zip-bytes")
+            self.assertFalse(_verify_snapshot_archive(snap_file, rep_v1["sha256"]))
+            # Atomic re-archival heals the corrupted snapshot without leaving .tmp files
+            healed = _archive_snapshot_atomic(zip_v1, snap_file.parent, rep_v1["sha256"])
+            self.assertTrue(_verify_snapshot_archive(healed, rep_v1["sha256"]))
+            tmp_leftovers = list(snap_file.parent.glob(".tmp-*"))
+            self.assertEqual(tmp_leftovers, [])
         finally:
             with psycopg.connect(ADMIN_DB_URL, autocommit=True) as conn:
                 conn.execute(

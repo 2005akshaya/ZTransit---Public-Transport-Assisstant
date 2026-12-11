@@ -1,0 +1,23 @@
+# Exclude secrets, local databases, build outputs, and downloaded datasets from Docker build context
+.git/
+.env
+.env.*
+!.env.example
+apps/api/.env
+apps/web/.env
+poc/.env
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+*.log
+*.dump
+*.sql.gz
+*.db
+*.sqlite
+.venv/
+**/.venv/
+__pycache__/
+**/__pycache__/
+poc/data/
+apps/web/test-results/

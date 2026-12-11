@@ -12,10 +12,16 @@ describe('Environment & Resilience Unit Tests', () => {
     clearAllCaches();
   });
 
-  it('validates environment variables and rejects invalid ports', () => {
+  it('validates environment variables and rejects invalid ports or missing production DATABASE_URL', () => {
     const valid = loadEnv({ PORT: '4000', NODE_ENV: 'test' });
     expect(valid.PORT).toBe(4000);
     expect(() => loadEnv({ PORT: '99999' })).toThrow(/Invalid environment configuration/);
+    expect(() => loadEnv({ NODE_ENV: 'production' })).toThrow(/DATABASE_URL must be explicitly set/);
+    const prod = loadEnv({
+      NODE_ENV: 'production',
+      DATABASE_URL: 'postgresql://user:pass@db.internal:5432/ztransit',
+    });
+    expect(prod.NODE_ENV).toBe('production');
   });
 
   it('opens circuit breaker after threshold failures and rejects fast', async () => {

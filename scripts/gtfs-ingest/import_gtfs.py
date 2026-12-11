@@ -35,6 +35,7 @@ import json
 import os
 import shutil
 import sys
+import threading
 import time
 import zipfile
 from collections import Counter, defaultdict
@@ -375,6 +376,42 @@ def inspect_city_db(database_url: str, city_id: str) -> dict[str, Any]:
     return {"city_id": city_id, "agencies": agencies, "dataset_imports": imports}
 
 
+def _verify_snapshot_archive(snap_path: Path, expected_sha256: str) -> bool:
+    """Verify snapshot file exists, matches expected SHA-256, and passes ZIP CRC check."""
+    if not snap_path.is_file():
+        return False
+    try:
+        if sha256_file(snap_path) != expected_sha256:
+            return False
+        with zipfile.ZipFile(snap_path, "r") as zf:
+            return zf.testzip() is None
+    except Exception:
+        return False
+
+
+def _archive_snapshot_atomic(zip_path: Path, target_dir: Path, expected_sha256: str) -> Path:
+    """Atomically write and verify a content-addressed GTFS snapshot archive."""
+    target_dir.mkdir(parents=True, exist_ok=True)
+    snap_file = target_dir / f"{expected_sha256}.zip"
+    if _verify_snapshot_archive(snap_file, expected_sha256):
+        return snap_file
+
+    tmp_file = target_dir / f".tmp-{os.getpid()}-{threading.get_ident()}-{expected_sha256}.zip"
+    try:
+        with zip_path.open("rb") as src, tmp_file.open("wb") as dst:
+            shutil.copyfileobj(src, dst, length=65536)
+            dst.flush()
+            os.fsync(dst.fileno())
+        if not _verify_snapshot_archive(tmp_file, expected_sha256):
+            raise RuntimeError(f"Snapshot archive failed integrity verification: {tmp_file}")
+        os.replace(tmp_file, snap_file)
+        return snap_file
+    except Exception:
+        if tmp_file.exists():
+            tmp_file.unlink(missing_ok=True)
+        raise
+
+
 def _acquire_source_lock(cur: Any, city_id: str, scope_key: str) -> None:
     """Acquire transaction-scoped PostgreSQL advisory lock for (city_id, scope_key)."""
     cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s), hashtext(%s))", (city_id, scope_key))
@@ -538,7 +575,7 @@ def rollback_operator_source(
                     prev_row = cur.fetchone()
                     if prev_row and prev_row[3]:
                         snap_path = Path(prev_row[3])
-                        if snap_path.exists() and sha256_file(snap_path) == prev_row[2].strip():
+                        if _verify_snapshot_archive(snap_path, prev_row[2].strip()):
                             prev_to_restore = (
                                 int(prev_row[0]),
                                 str(prev_row[1]),
@@ -1092,10 +1129,7 @@ def _load_into_postgres_inner(
                     snapshot_path_str: str | None = None
                     if snapshot_dir is not None and reactivate_import_id is None:
                         target_dir = snapshot_dir / city_id / source_id
-                        target_dir.mkdir(parents=True, exist_ok=True)
-                        snap_file = target_dir / f"{report['sha256']}.zip"
-                        if not snap_file.exists():
-                            shutil.copy2(zip_path, snap_file)
+                        snap_file = _archive_snapshot_atomic(zip_path, target_dir, report["sha256"])
                         snapshot_path_str = str(snap_file)
 
                     imported_service_ids: set[str] = set()

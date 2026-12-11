@@ -33,6 +33,9 @@ export function loadEnv(raw: NodeJS.ProcessEnv = process.env): AppEnv {
     const details = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
     throw new Error(`Invalid environment configuration: ${details}`);
   }
+  if (parsed.data.NODE_ENV === 'production' && !raw.DATABASE_URL) {
+    throw new Error('DATABASE_URL must be explicitly set when NODE_ENV=production');
+  }
   return parsed.data;
 }
 
