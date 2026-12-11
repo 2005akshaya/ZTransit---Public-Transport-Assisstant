@@ -70,6 +70,9 @@ vi.mock('../src/context/CityContext', async (importOriginal) => {
 
 import { ProvenanceBadge } from '../src/components/ProvenanceBadge';
 import { EmptyState, ErrorBanner, LoadingSpinner } from '../src/components/StatusStates';
+import { Layout } from '../src/components/Layout';
+import { LocationInput } from '../src/components/LocationInput';
+import { ApiClientError, api, isAbortError } from '../src/api/client';
 import { CitiesPage } from '../src/pages/CitiesPage';
 import { LiveTrackingPage } from '../src/pages/LiveTrackingPage';
 import { MapPage } from '../src/pages/MapPage';
@@ -142,5 +145,73 @@ describe('Phase 3L: Frontend Passenger UI Component Contracts', () => {
     );
     expect(inactiveHtml).toContain('Madurai');
     expect(inactiveHtml).toContain('unavailable for Madurai');
+  });
+});
+
+describe('Phase 3O: Search Reliability, Error Handling, and Accessibility Contracts', () => {
+  it('detects AbortError instances accurately and preserves normal errors', () => {
+    const domAbort = new Error('The operation was aborted.');
+    domAbort.name = 'AbortError';
+    expect(isAbortError(domAbort)).toBe(true);
+    expect(isAbortError(new DOMException('Aborted', 'AbortError'))).toBe(true);
+    expect(isAbortError(new Error('Network failure'))).toBe(false);
+    expect(isAbortError(null)).toBe(false);
+  });
+
+  it('forwards AbortSignal in api.searchRoutes and returns passenger-friendly network error', async () => {
+    const controller = new AbortController();
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+    try {
+      await expect(
+        api.searchRoutes('101', 10, 'chennai', undefined, controller.signal),
+      ).rejects.toMatchObject({
+        code: 'NETWORK_ERROR',
+      });
+
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const init = fetchSpy.mock.calls[0]?.[1] as RequestInit | undefined;
+      expect(init?.signal).toBe(controller.signal);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('renders LocationInput with combobox ARIA attributes and ErrorBanner retry action', () => {
+    const inputHtml = renderToStaticMarkup(
+      <LocationInput
+        id="test-loc"
+        label="Origin"
+        placeholder="Search stop"
+        value={{ query: '' }}
+        onChange={() => {}}
+      />,
+    );
+    expect(inputHtml).toContain('role="combobox"');
+    expect(inputHtml).toContain('aria-autocomplete="list"');
+    expect(inputHtml).toContain('aria-expanded="false"');
+    expect(inputHtml).toContain('aria-controls="test-loc-listbox"');
+
+    const retryHtml = renderToStaticMarkup(
+      <ErrorBanner message="Temporary network error" onRetry={() => {}} />,
+    );
+    expect(retryHtml).toContain('Temporary network error');
+    expect(retryHtml).toContain('Retry');
+  });
+
+  it('renders Layout with menu ARIA and 44px minimum mobile touch targets', () => {
+    mockSelectedCity = CHENNAI;
+    const html = renderToStaticMarkup(
+      <MemoryRouter initialEntries={['/']}>
+        <Layout>
+          <div>Content</div>
+        </Layout>
+      </MemoryRouter>,
+    );
+    expect(html).toContain('aria-haspopup="menu"');
+    expect(html).toContain('min-h-[44px]');
+    expect(html).toContain('focus-visible:ring-2');
   });
 });

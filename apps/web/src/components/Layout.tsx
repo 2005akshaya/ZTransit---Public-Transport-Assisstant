@@ -34,8 +34,17 @@ export function Layout({ children }: { children: React.ReactNode }) {
         setMenuOpen(false);
       }
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMenuOpen(false);
+      }
+    };
     document.addEventListener('mousedown', onDocClick);
-    return () => document.removeEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKeyDown);
+    };
   }, []);
 
   const cov = COVERAGE_BADGE_MAP[selectedCity.coverage_status];
@@ -58,8 +67,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 type="button"
                 onClick={() => setMenuOpen((v) => !v)}
                 aria-expanded={menuOpen}
+                aria-haspopup="menu"
                 aria-label="Select Tamil Nadu city"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50/80 px-2.5 py-1.5 text-xs font-semibold text-brand-700 transition hover:bg-brand-100"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50/80 px-2.5 py-1.5 text-xs font-semibold text-brand-700 transition hover:bg-brand-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
               >
                 <MapPin className="h-3.5 w-3.5 shrink-0" />
                 <span>{selectedCity.name}</span>
@@ -202,7 +212,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             to={to}
             end={to === '/'}
             className={({ isActive }) =>
-              `flex flex-col items-center justify-center gap-0.5 py-1.5 text-[10px] font-medium ${
+              `flex min-h-[44px] flex-col items-center justify-center gap-0.5 py-1.5 text-[10px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
                 isActive ? 'text-brand-600' : 'text-slate-500'
               }`
             }
@@ -214,7 +224,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <NavLink
           to="/cities"
           className={({ isActive }) =>
-            `flex flex-col items-center justify-center gap-0.5 py-1.5 text-[10px] font-medium ${
+            `flex min-h-[44px] flex-col items-center justify-center gap-0.5 py-1.5 text-[10px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
               isActive ? 'text-brand-600' : 'text-slate-500'
             }`
           }

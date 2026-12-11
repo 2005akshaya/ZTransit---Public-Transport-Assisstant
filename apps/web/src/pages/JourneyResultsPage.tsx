@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bus, Clock, Footprints, Repeat } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { JourneyItinerary, JourneySortOption } from '@ztransit/shared';
-import { api, type JourneySearchApiResponse } from '../api/client';
+import { api, isAbortError, type JourneySearchApiResponse } from '../api/client';
 import { useCity } from '../context/CityContext';
 import { ProvenanceBadge } from '../components/ProvenanceBadge';
 import { EmptyState, ErrorBanner, LoadingSpinner } from '../components/StatusStates';
@@ -16,16 +16,24 @@ export function JourneyResultsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const reqIdRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
 
   const sortBy = (searchParams.get('sortBy') as JourneySortOption) || 'fastest';
 
-  const fetchResults = async () => {
+  const fetchResults = useCallback(async () => {
+    abortRef.current?.abort();
     if (!selectedCity.is_active) {
       setData(null);
       setLoading(false);
       setError(null);
       return;
     }
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const reqId = ++reqIdRef.current;
+
     setLoading(true);
     setError(null);
     try {
@@ -34,34 +42,44 @@ export function JourneyResultsPage() {
       const destLat = searchParams.get('destLat');
       const destLon = searchParams.get('destLon');
 
-      const res = await api.searchJourneys({
-        city: selectedCityId,
-        originLat: originLat ? Number(originLat) : undefined,
-        originLon: originLon ? Number(originLon) : undefined,
-        originQuery: searchParams.get('originQuery') ?? undefined,
-        destLat: destLat ? Number(destLat) : undefined,
-        destLon: destLon ? Number(destLon) : undefined,
-        destQuery: searchParams.get('destQuery') ?? undefined,
-        date: searchParams.get('date') ?? undefined,
-        departTime: searchParams.get('departTime') ?? undefined,
-        arriveTime: searchParams.get('arriveTime') ?? undefined,
-        maxTransfers: searchParams.get('maxTransfers')
-          ? Number(searchParams.get('maxTransfers'))
-          : 2,
-        sortBy,
-      });
+      const res = await api.searchJourneys(
+        {
+          city: selectedCityId,
+          originLat: originLat ? Number(originLat) : undefined,
+          originLon: originLon ? Number(originLon) : undefined,
+          originQuery: searchParams.get('originQuery') ?? undefined,
+          destLat: destLat ? Number(destLat) : undefined,
+          destLon: destLon ? Number(destLon) : undefined,
+          destQuery: searchParams.get('destQuery') ?? undefined,
+          date: searchParams.get('date') ?? undefined,
+          departTime: searchParams.get('departTime') ?? undefined,
+          arriveTime: searchParams.get('arriveTime') ?? undefined,
+          maxTransfers: searchParams.get('maxTransfers')
+            ? Number(searchParams.get('maxTransfers'))
+            : 2,
+          sortBy,
+        },
+        controller.signal
+      );
+      if (reqId !== reqIdRef.current) return;
       setData(res);
       setSelectedId(res.data.itineraries[0]?.id ?? null);
     } catch (err) {
+      if (isAbortError(err) || reqId !== reqIdRef.current) return;
       setError(err instanceof Error ? err.message : 'Failed to calculate bus journeys.');
     } finally {
-      setLoading(false);
+      if (reqId === reqIdRef.current) {
+        setLoading(false);
+      }
     }
-  };
+  }, [searchParams, selectedCityId, selectedCity.is_active, sortBy]);
 
   useEffect(() => {
     void fetchResults();
-  }, [searchParams, selectedCityId, selectedCity.is_active]);
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, [fetchResults]);
 
   const selectedItinerary: JourneyItinerary | undefined = useMemo(
     () => data?.data.itineraries.find((i) => i.id === selectedId) ?? data?.data.itineraries[0],
@@ -237,8 +255,17 @@ export function JourneyResultsPage() {
               return (
                 <article
                   key={itin.id}
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={isSelected}
                   onClick={() => setSelectedId(itin.id)}
-                  className={`cursor-pointer rounded-2xl border bg-white p-4 shadow-sm transition ${
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedId(itin.id);
+                    }
+                  }}
+                  className={`cursor-pointer rounded-2xl border bg-white p-4 shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
                     isSelected
                       ? 'border-brand-500 ring-2 ring-brand-500/20'
                       : 'border-slate-200 hover:border-slate-300'
@@ -261,7 +288,11 @@ export function JourneyResultsPage() {
                         {itin.transfers === 0
                           ? 'Direct route'
                           : `${itin.transfers} transfer${itin.transfers > 1 ? 's' : ''}`}{' '}
-                        · Walk {formatDistance(itin.total_walk_meters)} ·{' '}
+                        ·{' '}
+                        {itin.total_walk_meters === 0
+                          ? 'No walking'
+                          : `Walk ${formatDistance(itin.total_walk_meters)}`}{' '}
+                        ·{' '}
                         {itin.fare?.available
                           ? `${itin.fare.currency_type ?? 'INR'} ${itin.fare.price?.toFixed(2)}`
                           : 'Fare unavailable'}
@@ -270,15 +301,25 @@ export function JourneyResultsPage() {
                   </div>
 
                   <ol className="mt-3 space-y-2.5">
-                    {itin.legs.map((leg, idx) => (
+                    {itin.legs.map((leg, idx) => {
+                      const hasPriorBusLeg = itin.legs
+                        .slice(0, idx)
+                        .some((prior) => prior.mode !== 'WALK');
+                      const hasNextBusLeg = itin.legs
+                        .slice(idx + 1)
+                        .some((next) => next.mode !== 'WALK');
+                      const isTransferWalk = leg.mode === 'WALK' && hasPriorBusLeg && hasNextBusLeg;
+                      const isTransferBus = leg.mode !== 'WALK' && hasPriorBusLeg;
+
+                      return (
                       <li key={idx} className="flex items-start gap-3 text-sm">
                         {leg.mode === 'WALK' ? (
                           <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
-                            <Footprints className="h-4 w-4" />
+                            <Footprints className="h-4 w-4" aria-hidden="true" />
                           </span>
                         ) : (
                           <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-600 text-white">
-                            <Bus className="h-4 w-4" />
+                            <Bus className="h-4 w-4" aria-hidden="true" />
                           </span>
                         )}
 
@@ -286,13 +327,23 @@ export function JourneyResultsPage() {
                           {leg.mode === 'WALK' ? (
                             <div className="flex flex-wrap items-center justify-between gap-1 text-slate-700">
                               <span>
-                                Walk {formatDistance(leg.distance_meters)} (~
+                                {isTransferWalk ? 'Transfer walk: ' : 'Walk '}
+                                {formatDistance(leg.distance_meters)} (~
                                 {formatDuration(leg.duration_seconds)})
+                                {leg.from_stop?.stop_name && leg.to_stop?.stop_name
+                                  ? ` (${leg.from_stop.stop_name} → ${leg.to_stop.stop_name})`
+                                  : ''}
                               </span>
                               <ProvenanceBadge provenance={leg.provenance} />
                             </div>
                           ) : (
                             <div className="space-y-1">
+                              {isTransferBus && leg.from_stop?.stop_name && (
+                                <p className="inline-flex items-center gap-1 rounded bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                                  <Repeat className="h-3 w-3" aria-hidden="true" />
+                                  Transfer at {leg.from_stop.stop_name}
+                                </p>
+                              )}
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div className="flex flex-wrap items-center gap-2">
                                   <Link
@@ -333,7 +384,8 @@ export function JourneyResultsPage() {
                           )}
                         </div>
                       </li>
-                    ))}
+                      );
+                    })}
                   </ol>
 
                   <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2 text-[11px] text-slate-500">

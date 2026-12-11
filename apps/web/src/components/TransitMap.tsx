@@ -40,6 +40,7 @@ export function TransitMap({
   const mapRef = useRef<maplibregl.Map | null>(null);
   const pinMarkersRef = useRef<maplibregl.Marker[]>([]);
   const [mapError, setMapError] = useState<string | null>(null);
+  const [tileWarning, setTileWarning] = useState<string | null>(null);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -54,8 +55,12 @@ export function TransitMap({
         zoom,
       });
       map.addControl(new maplibregl.NavigationControl(), 'top-right');
-      map.on('error', () => {
-        // Keep map resilient if an individual tile fails
+      map.on('error', (e) => {
+        // Surface a non-blocking notice if base map style/tiles fail while keeping overlays usable
+        const evt = e as { sourceId?: string } | undefined;
+        if (!evt?.sourceId || evt.sourceId === 'openmaptiles') {
+          setTileWarning('Base map tiles unavailable — transit stops and route lines remain active.');
+        }
       });
       mapRef.current = map;
       return () => {
@@ -228,7 +233,15 @@ export function TransitMap({
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-100 shadow-sm">
+    <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-100 shadow-sm">
+      {tileWarning && (
+        <div
+          role="status"
+          className="pointer-events-none absolute left-2 top-2 z-10 max-w-xs rounded-lg border border-amber-200 bg-amber-50/95 px-2.5 py-1.5 text-[11px] font-medium text-amber-800 shadow-sm"
+        >
+          {tileWarning}
+        </div>
+      )}
       <div ref={containerRef} className={`w-full ${heightClass}`} />
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white px-3 py-1.5 text-[11px] text-slate-500">
         <span>Base map © OpenStreetMap contributors (ODbL) via OpenFreeMap</span>

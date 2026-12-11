@@ -391,3 +391,113 @@ test.describe('Responsive smoke (tablet 768x1024, mobile 390x844)', () => {
     });
   }
 });
+
+test.describe('Phase 3O: Search reliability, keyboard accessibility, and error recovery', () => {
+  test('13. Rapid typing cancels stale autocomplete and Escape closes city dropdown', async ({ page }, testInfo) => {
+    const audit = await attachAuditors(page, testInfo);
+    await page.goto('/plan');
+
+    // Escape closes the city selector dropdown
+    const cityButton = page.getByRole('button', { name: 'Select Tamil Nadu city' });
+    await cityButton.click();
+    await expect(cityButton).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Escape');
+    await expect(cityButton).toHaveAttribute('aria-expanded', 'false');
+
+    // Mock out-of-order autocomplete responses: older query 'Peri' resolves slower than newer 'Guindy'
+    await page.route('**/api/geocoding/autocomplete**', async (route) => {
+      const url = new URL(route.request().url());
+      const q = url.searchParams.get('q') ?? '';
+      if (q === 'Peri') {
+        await new Promise((r) => setTimeout(r, 350));
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            data: [
+              { label: 'STALE_PERI_STOP', lat: 13.08, lon: 80.27, source: 'gtfs' },
+            ],
+          }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          data: [
+            { label: 'Guindy Bus Terminus', lat: 13.0068, lon: 80.2206, source: 'gtfs' },
+          ],
+        }),
+      });
+    });
+
+    const originInput = page.locator('#plan-origin');
+    await originInput.fill('Peri');
+    await page.waitForTimeout(260); // triggers debounced request 1
+    await originInput.fill('Guindy');
+    await expect(page.getByRole('listbox')).toContainText('Guindy Bus Terminus');
+    // Wait past the slow stale response delay and confirm stale response did not overwrite
+    await page.waitForTimeout(450);
+    await expect(page.getByRole('listbox')).not.toContainText('STALE_PERI_STOP');
+
+    // Escape closes autocomplete listbox
+    await originInput.press('Escape');
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+    expectClean(audit);
+  });
+
+  test('14. Route search error shows Retry action and recovers cleanly', async ({ page }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    let shouldFail = true;
+    await page.route('**/api/routes?*', async (route) => {
+      if (shouldFail) {
+        await route.fulfill({
+          status: 503,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: { code: 'SERVICE_UNAVAILABLE', message: 'Temporary database timeout.' } }),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.goto('/routes');
+    await expect(page.getByText('Temporary database timeout.')).toBeVisible();
+    shouldFail = false;
+    await page.getByRole('button', { name: 'Retry' }).click();
+    await expect(page.getByRole('link', { name: /Bus/i }).first()).toBeVisible();
+    const unexpectedErrors = consoleErrors.filter(
+      (msg) => !msg.includes('503 (Service Unavailable)'),
+    );
+    expect(unexpectedErrors).toEqual([]);
+  });
+
+  test('15. Itinerary cards support keyboard focus and Enter/Space selection', async ({ page, request }, testInfo) => {
+    const audit = await attachAuditors(page, testInfo);
+    const a = await (await request.get(`${API_BASE}/api/stops?city=chennai&q=Periyamedu&limit=1`)).json();
+    const b = await (await request.get(`${API_BASE}/api/stops?city=chennai&q=Guindy&limit=1`)).json();
+    const s1 = a.data[0];
+    const s2 = b.data[0];
+
+    await page.goto(
+      `/results?originLat=${s1.stop_lat}&originLon=${s1.stop_lon}&originQuery=${encodeURIComponent(s1.stop_name)}&destLat=${s2.stop_lat}&destLon=${s2.stop_lon}&destQuery=${encodeURIComponent(s2.stop_name)}&date=2026-12-14&maxTransfers=2&sortBy=fastest`,
+    );
+    await expect(page.getByRole('heading', { name: 'Journey Results' })).toBeVisible({ timeout: 25_000 });
+    const cards = page.locator('article[role="button"]');
+    const count = await cards.count();
+    if (count > 1) {
+      const secondCard = cards.nth(1);
+      await secondCard.focus();
+      await page.keyboard.press('Enter');
+      await expect(secondCard).toHaveAttribute('aria-pressed', 'true');
+    } else if (count === 1) {
+      await expect(cards.first()).toHaveAttribute('aria-pressed', 'true');
+    }
+    expectClean(audit);
+  });
+});

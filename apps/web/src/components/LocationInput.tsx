@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Bus, LocateFixed, MapPin, X } from 'lucide-react';
 import type { GeocodePlace } from '@ztransit/shared';
-import { api } from '../api/client';
+import { api, isAbortError } from '../api/client';
 import { useCity } from '../context/CityContext';
 import type { LocationSelection } from '../utils/storage';
 
@@ -29,6 +29,12 @@ export function LocationInput({
   const [locating, setLocating] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const reqIdRef = useRef(0);
+
+  useEffect(() => {
+    setSuggestions([]);
+    setOpen(false);
+  }, [selectedCityId]);
 
   useEffect(() => {
     function handleOutside(e: MouseEvent) {
@@ -44,22 +50,34 @@ export function LocationInput({
     const q = value.label.trim();
     if (q.length < 2 || (value.lat !== undefined && !open)) {
       setSuggestions([]);
+      setLoading(false);
       return;
     }
 
+    const controller = new AbortController();
+    const myReqId = ++reqIdRef.current;
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
-        const res = await api.autocompleteLocations(q, 6, selectedCityId);
-        setSuggestions(res.data);
-      } catch {
-        setSuggestions([]);
+        const res = await api.autocompleteLocations(q, 6, selectedCityId, controller.signal);
+        if (!controller.signal.aborted && myReqId === reqIdRef.current) {
+          setSuggestions(res.data);
+        }
+      } catch (err) {
+        if (!isAbortError(err) && myReqId === reqIdRef.current) {
+          setSuggestions([]);
+        }
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted && myReqId === reqIdRef.current) {
+          setLoading(false);
+        }
       }
     }, 300);
 
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [value.label, value.lat, open, selectedCityId]);
 
   const handleUseCurrentLocation = () => {
@@ -101,10 +119,19 @@ export function LocationInput({
         <input
           id={id}
           type="text"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={open && (loading || suggestions.length > 0)}
+          aria-controls={`${id}-listbox`}
           value={value.label}
           placeholder={placeholder}
           autoComplete="off"
           onFocus={() => setOpen(true)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              setOpen(false);
+            }
+          }}
           onChange={(e) => {
             setGeoError(null);
             setOpen(true);
@@ -145,6 +172,7 @@ export function LocationInput({
 
       {open && (loading || suggestions.length > 0) && (
         <ul
+          id={`${id}-listbox`}
           role="listbox"
           aria-label={`${label} suggestions`}
           className="absolute z-30 mt-1 max-h-60 w-full overflow-auto rounded-xl border border-slate-200 bg-white py-1 shadow-lg"

@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { LocateFixed, MapPin, Search } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { StopSummary } from '@ztransit/shared';
-import { api } from '../api/client';
+import { api, isAbortError } from '../api/client';
 import { useCity } from '../context/CityContext';
 import { ProvenanceBadge } from '../components/ProvenanceBadge';
 import { EmptyState, ErrorBanner, LoadingSpinner } from '../components/StatusStates';
@@ -19,24 +19,59 @@ export function NearbyStopsPage() {
   const [stops, setStops] = useState<StopSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const reqIdRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
 
   const loadNearby = async (nextLat: number, nextLon: number, nextRadius: number) => {
+    abortRef.current?.abort();
     if (!selectedCity.is_active) {
       setStops([]);
       setLoading(false);
       setError(null);
       return;
     }
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const reqId = ++reqIdRef.current;
+
     setMode('nearby');
     setLoading(true);
     setError(null);
     try {
-      const res = await api.getNearbyStops(nextLat, nextLon, nextRadius, 25, selectedCityId);
+      const res = await api.getNearbyStops(nextLat, nextLon, nextRadius, 25, selectedCityId, controller.signal);
+      if (reqId !== reqIdRef.current) return;
       setStops(res.data);
     } catch (err) {
+      if (isAbortError(err) || reqId !== reqIdRef.current) return;
       setError(err instanceof Error ? err.message : 'Failed to load nearby stops.');
     } finally {
-      setLoading(false);
+      if (reqId === reqIdRef.current) {
+        setLoading(false);
+      }
+    }
+  };
+
+  const runTextSearch = async (queryText: string) => {
+    abortRef.current?.abort();
+    if (!selectedCity.is_active) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const reqId = ++reqIdRef.current;
+
+    setMode('text');
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await api.searchStops(queryText, 25, selectedCityId, controller.signal);
+      if (reqId !== reqIdRef.current) return;
+      setStops(res.data);
+    } catch (err) {
+      if (isAbortError(err) || reqId !== reqIdRef.current) return;
+      setError(err instanceof Error ? err.message : 'Stop search failed.');
+    } finally {
+      if (reqId === reqIdRef.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -46,21 +81,12 @@ export function NearbyStopsPage() {
       void loadNearby(lat, lon, radius);
       return;
     }
-    if (!selectedCity.is_active) return;
-    setMode('text');
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await api.searchStops(stopQuery.trim(), 25, selectedCityId);
-      setStops(res.data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Stop search failed.');
-    } finally {
-      setLoading(false);
-    }
+    void runTextSearch(stopQuery.trim());
   };
 
   useEffect(() => {
+    setStopQuery('');
+    setStops([]);
     setLat(selectedCity.center_lat);
     setLon(selectedCity.center_lon);
     void loadNearby(selectedCity.center_lat, selectedCity.center_lon, radius);
@@ -69,6 +95,12 @@ export function NearbyStopsPage() {
   useEffect(() => {
     void loadNearby(lat, lon, radius);
   }, [radius]);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
 
   const handleUseGps = () => {
     if (!navigator.geolocation) {
@@ -154,7 +186,16 @@ export function NearbyStopsPage() {
       </div>
 
       {loading && <LoadingSpinner label="Querying PostGIS stops..." />}
-      {error && <ErrorBanner message={error} onRetry={() => void loadNearby(lat, lon, radius)} />}
+      {error && (
+        <ErrorBanner
+          message={error}
+          onRetry={() =>
+            mode === 'text' && stopQuery.trim()
+              ? void runTextSearch(stopQuery.trim())
+              : void loadNearby(lat, lon, radius)
+          }
+        />
+      )}
 
       {!loading && !error && stops.length === 0 && (
         <EmptyState

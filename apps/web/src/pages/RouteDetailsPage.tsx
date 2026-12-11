@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Bus, Calendar, Search } from 'lucide-react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import type { RouteDetail, RouteSummary } from '@ztransit/shared';
-import { api } from '../api/client';
+import { api, isAbortError } from '../api/client';
 import { useCity } from '../context/CityContext';
 import { ProvenanceBadge } from '../components/ProvenanceBadge';
 import { EmptyState, ErrorBanner, LoadingSpinner } from '../components/StatusStates';
@@ -19,12 +19,18 @@ export function RouteDetailsPage() {
   const [selectedPatternIdx, setSelectedPatternIdx] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const reqIdRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     setSelectedAgencyId('');
+    setRoutes([]);
+    setDetail(null);
+    setError(null);
   }, [selectedCityId]);
 
-  useEffect(() => {
+  const loadRouteData = useCallback(async () => {
+    abortRef.current?.abort();
     if (!selectedCity.is_active) {
       setDetail(null);
       setRoutes([]);
@@ -32,28 +38,54 @@ export function RouteDetailsPage() {
       setError(null);
       return;
     }
-    if (id) {
-      setLoading(true);
-      setError(null);
-      api
-        .getRouteDetail(id, selectedCityId)
-        .then((res) => {
-          setDetail(res.data);
-          setSelectedPatternIdx(0);
-        })
-        .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load route details.'))
-        .finally(() => setLoading(false));
-    } else {
-      setDetail(null);
-      setLoading(true);
-      setError(null);
-      api
-        .searchRoutes(searchParams.get('q') ?? '', 30, selectedCityId, selectedAgencyId || undefined)
-        .then((res) => setRoutes(res.data))
-        .catch((err) => setError(err instanceof Error ? err.message : 'Failed to search routes.'))
-        .finally(() => setLoading(false));
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const reqId = ++reqIdRef.current;
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      if (id) {
+        const res = await api.getRouteDetail(id, selectedCityId, controller.signal);
+        if (reqId !== reqIdRef.current) return;
+        setDetail(res.data);
+        setSelectedPatternIdx(0);
+      } else {
+        setDetail(null);
+        const res = await api.searchRoutes(
+          searchParams.get('q') ?? '',
+          30,
+          selectedCityId,
+          selectedAgencyId || undefined,
+          controller.signal
+        );
+        if (reqId !== reqIdRef.current) return;
+        setRoutes(res.data);
+      }
+    } catch (err) {
+      if (isAbortError(err) || reqId !== reqIdRef.current) return;
+      setError(
+        err instanceof Error
+          ? err.message
+          : id
+            ? 'Failed to load route details.'
+            : 'Failed to search routes.'
+      );
+    } finally {
+      if (reqId === reqIdRef.current) {
+        setLoading(false);
+      }
     }
   }, [id, searchParams, selectedCityId, selectedAgencyId, selectedCity.is_active]);
+
+  useEffect(() => {
+    void loadRouteData();
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, [loadRouteData]);
 
   const activePattern = detail?.patterns[selectedPatternIdx];
 
@@ -271,7 +303,7 @@ export function RouteDetailsPage() {
       </form>
 
       {loading && <LoadingSpinner label={`Searching ${selectedCity.name} routes...`} />}
-      {error && <ErrorBanner message={error} />}
+      {error && <ErrorBanner message={error} onRetry={() => void loadRouteData()} />}
       {!loading && !error && routes.length === 0 && (
         <EmptyState
           title="No matching routes found"
