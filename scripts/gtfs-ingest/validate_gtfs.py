@@ -26,10 +26,18 @@ from pathlib import Path
 from typing import Any
 
 CITY_BOUNDS: dict[str, tuple[float, float, float, float]] = {
-    # (min_lat, min_lon, max_lat, max_lon)
+    # Strictly Tamil Nadu (min_lat, min_lon, max_lat, max_lon)
     "chennai": (12.5000, 79.7000, 13.6000, 80.4500),
-    "delhi": (28.3000, 76.7000, 29.0000, 77.6000),
-    "bengaluru": (12.7000, 77.3000, 13.3000, 77.9000),
+    "coimbatore": (10.8500, 76.8000, 11.1800, 77.1200),
+    "madurai": (9.8000, 77.9800, 10.0500, 78.2500),
+    "tiruchirappalli": (10.6800, 78.5800, 10.9200, 78.8300),
+    "salem": (11.5500, 78.0200, 11.7800, 78.2800),
+    "tirunelveli": (8.6000, 77.6400, 8.8300, 77.8800),
+    "erode": (11.2400, 77.6000, 11.4500, 77.8300),
+    "vellore": (12.8200, 79.0200, 13.0200, 79.2500),
+    "thoothukudi": (8.6800, 78.0400, 8.8800, 78.2200),
+    "thanjavur": (10.6900, 79.0300, 10.8800, 79.2400),
+    "tamilnadu": (8.0000, 76.2000, 13.6500, 80.4500),
 }
 
 GTFS_TIME_RE = re.compile(r"^(\d{1,3}):([0-5]\d):([0-5]\d)$")

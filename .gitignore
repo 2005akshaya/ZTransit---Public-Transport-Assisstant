@@ -1,14 +1,24 @@
 # Dependencies & build artifacts
 node_modules/
 dist/
+.vite/
+coverage/
 *.tsbuildinfo
 *.log
 
 # Environment secrets
 .env
+.env.*
+!.env.example
 apps/api/.env
 apps/web/.env
 poc/.env
+
+# Local database dumps & files
+*.db
+*.sqlite
+*.dump
+*.sql.gz
 
 # Python virtual environments, caches & downloaded archives
 .venv/
