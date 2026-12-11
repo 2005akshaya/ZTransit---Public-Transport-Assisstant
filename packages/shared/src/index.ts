@@ -289,3 +289,48 @@ export interface VehicleLocationResponse {
     telemetry_age_seconds: number;
   };
 }
+
+export type DatasetFreshnessStatus =
+  | 'fresh'
+  | 'aging'
+  | 'stale'
+  | 'expired'
+  | 'unknown'
+  | 'unavailable';
+
+export interface ProvenanceDiagnosticsDto {
+  missing_source_updated_at: boolean;
+  expired_service_period: boolean;
+  failed_imports_count: number;
+  superseded_imports_count: number;
+  rolled_back_imports_count: number;
+  days_since_last_import: number | null;
+  long_import_gap: boolean;
+  count_anomalies: string[];
+  multiple_active_datasets: boolean;
+}
+
+export interface CityProvenanceDto {
+  city_id: string;
+  city_name: string;
+  freshness_status: DatasetFreshnessStatus;
+  source_id: string | null;
+  source_name: string | null;
+  source_url: string | null;
+  is_official: boolean;
+  dataset_version: string | null;
+  file_sha256: string | null;
+  source_updated_at: string | null;
+  retrieved_at: string | null;
+  imported_at: string | null;
+  last_verified_at: string | null;
+  service_start_date: string | null;
+  service_end_date: string | null;
+  validation_status: 'passed' | 'warnings' | 'failed' | 'none';
+  validation_errors_count: number;
+  validation_warnings_count: number;
+  live_tracking_available: boolean;
+  known_limitations: string[];
+  passenger_notices: string[];
+  diagnostics: ProvenanceDiagnosticsDto;
+}

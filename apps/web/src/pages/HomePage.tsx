@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ArrowUpDown, Clock, History, MapPin, Navigation, Search, Trash2 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
-import type { StopSummary } from '@ztransit/shared';
-import { api } from '../api/client';
+import type { CityProvenanceDto, StopSummary } from '@ztransit/shared';
+import { api, isAbortError } from '../api/client';
 import { useCity, COVERAGE_BADGE_MAP } from '../context/CityContext';
 import { LocationInput } from '../components/LocationInput';
 import { ProvenanceBadge } from '../components/ProvenanceBadge';
@@ -29,6 +29,7 @@ export function HomePage() {
   const [nearbyStops, setNearbyStops] = useState<StopSummary[]>([]);
   const [nearbyLoading, setNearbyLoading] = useState(true);
   const [nearbyError, setNearbyError] = useState<string | null>(null);
+  const [provenance, setProvenance] = useState<CityProvenanceDto | null>(null);
   const defaultHubLabel = selectedCity.hubs[0]?.hub_name ?? `${selectedCity.name} Center`;
   const [nearbyCoordsLabel, setNearbyCoordsLabel] = useState(`${defaultHubLabel} area`);
 
@@ -78,6 +79,19 @@ export function HomePage() {
     } else {
       void loadNearby(hubLat, hubLon, hubLabel);
     }
+
+    if (!selectedCity.is_active) {
+      setProvenance(null);
+      return;
+    }
+    const controller = new AbortController();
+    api
+      .getCityProvenance(selectedCityId, controller.signal)
+      .then((res) => setProvenance(res.data))
+      .catch((err) => {
+        if (!isAbortError(err)) setProvenance(null);
+      });
+    return () => controller.abort();
   }, [selectedCityId, selectedCity.is_active]);
 
   const handleSwap = () => {
@@ -139,6 +153,17 @@ export function HomePage() {
             className="bg-white/95"
           />
         </div>
+
+        {selectedCity.is_active && provenance && provenance.passenger_notices.length > 0 && (
+          <div
+            aria-label="Transit data transparency"
+            className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-white/10 px-3 py-2 text-xs text-blue-50"
+          >
+            {provenance.passenger_notices.map((notice) => (
+              <span key={notice}>• {notice}</span>
+            ))}
+          </div>
+        )}
 
         {!selectedCity.is_active ? (
           <div className="mt-6 rounded-2xl bg-white p-5 text-slate-900 shadow-lg">

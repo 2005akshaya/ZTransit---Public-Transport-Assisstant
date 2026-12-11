@@ -4,6 +4,7 @@ import { validateParams, validateQuery } from '../../middleware/validate.js';
 import {
   CityIdParamsSchema,
   getCityByIdHandler,
+  getCityProvenanceHandler,
   listCitiesHandler,
   ListCitiesQuerySchema,
   listCityOperatorsHandler,
@@ -17,4 +18,9 @@ citiesRouter.get(
   '/:cityId/operators',
   validateParams(CityIdParamsSchema),
   asyncHandler(listCityOperatorsHandler),
+);
+citiesRouter.get(
+  '/:cityId/provenance',
+  validateParams(CityIdParamsSchema),
+  asyncHandler(getCityProvenanceHandler),
 );

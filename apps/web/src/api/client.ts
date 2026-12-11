@@ -2,6 +2,7 @@ import type {
   ApiErrorBody,
   ApiMeta,
   CityConfigDto,
+  CityProvenanceDto,
   GeocodePlace,
   JourneyItinerary,
   JourneySortOption,
@@ -102,6 +103,12 @@ export const api = {
       meta: { request_id: string; state_code: string; state_name: string; count: number };
       data: CityConfigDto[];
     }>('/api/cities'),
+
+  getCityProvenance: (cityId: string, signal?: AbortSignal) =>
+    requestJson<{ meta: ApiMeta; data: CityProvenanceDto }>(
+      `/api/cities/${encodeURIComponent(cityId)}/provenance`,
+      { signal },
+    ),
 
   searchRoutes: (q: string, limit = 25, city = 'chennai', agencyId?: string, signal?: AbortSignal) =>
     requestJson<{ meta: ApiMeta; pagination: { total: number }; data: RouteSummary[] }>(

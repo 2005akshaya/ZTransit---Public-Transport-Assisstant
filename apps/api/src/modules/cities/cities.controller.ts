@@ -5,6 +5,7 @@ import {
   getTamilNaduCityById,
   listTamilNaduCities,
 } from './cities.service.js';
+import { getCityProvenanceInDb } from '../provenance/provenance.repository.js';
 
 export const ListCitiesQuerySchema = z.object({
   q: z.string().trim().max(80).optional(),
@@ -76,5 +77,21 @@ export async function listCityOperatorsHandler(req: Request, res: Response): Pro
       attribution: city.attribution_text,
     },
     data: operators,
+  });
+}
+
+export async function getCityProvenanceHandler(req: Request, res: Response): Promise<void> {
+  const { cityId } = req.validatedParams as z.infer<typeof CityIdParamsSchema>;
+  const provenance = await getCityProvenanceInDb(cityId);
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.json({
+    meta: {
+      request_id: req.requestId ?? 'unknown',
+      city: provenance.city_id,
+      dataset_version: provenance.dataset_version,
+      last_verified_at: provenance.last_verified_at,
+      live_tracking_available: provenance.live_tracking_available,
+    },
+    data: provenance,
   });
 }
