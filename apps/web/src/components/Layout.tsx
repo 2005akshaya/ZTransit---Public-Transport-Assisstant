@@ -122,35 +122,35 @@ export function Layout({ children }: { children: React.ReactNode }) {
             </div>
           </div>
 
-          <nav aria-label="Primary navigation" className="hidden items-center gap-1 md:flex">
+          <nav aria-label="Primary navigation" className="hidden items-center gap-0.5 md:flex lg:gap-1">
             {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}
                 to={to}
                 end={to === '/'}
                 className={({ isActive }) =>
-                  `inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
+                  `inline-flex items-center gap-1 rounded-lg px-2 py-2 text-xs font-medium transition lg:gap-1.5 lg:px-3 lg:text-sm ${
                     isActive
                       ? 'bg-brand-50 text-brand-700'
                       : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                   }`
                 }
               >
-                <Icon className="h-4 w-4" aria-hidden="true" />
+                <Icon className="h-3.5 w-3.5 lg:h-4 lg:w-4" aria-hidden="true" />
                 {label}
               </NavLink>
             ))}
             <NavLink
               to="/cities"
               className={({ isActive }) =>
-                `inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
+                `inline-flex items-center gap-1 rounded-lg px-2 py-2 text-xs font-medium transition lg:gap-1.5 lg:px-3 lg:text-sm ${
                   isActive
                     ? 'bg-brand-50 text-brand-700'
                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                 }`
               }
             >
-              <Globe2 className="h-4 w-4" aria-hidden="true" />
+              <Globe2 className="h-3.5 w-3.5 lg:h-4 lg:w-4" aria-hidden="true" />
               Cities
             </NavLink>
           </nav>
