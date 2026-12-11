@@ -153,4 +153,70 @@ describe('Phase 3L: Chennai MTC End-to-End Passenger Experience Validation', () 
     const inactiveCityRoutes = await request(app).get('/api/routes?city=madurai&q=1');
     expect(inactiveCityRoutes.status).toBe(404);
   });
+
+  it('Phase 3Q: enforces exact service-calendar boundary dates without timezone shift and handles identical origin/destination', async () => {
+    const beforeStart = await request(app).get('/api/journeys/search').query({
+      city: 'chennai',
+      originLat: 13.0827,
+      originLon: 80.2707,
+      destLat: 13.0418,
+      destLon: 80.2341,
+      date: '2024-04-30',
+      departTime: '08:00',
+    });
+    expect(beforeStart.status).toBe(200);
+    expect(beforeStart.body.data.itineraries).toHaveLength(0);
+
+    const onStart = await request(app).get('/api/journeys/search').query({
+      city: 'chennai',
+      originLat: 13.0827,
+      originLon: 80.2707,
+      destLat: 13.0418,
+      destLon: 80.2341,
+      date: '2024-05-01',
+      departTime: '08:00',
+    });
+    expect(onStart.status).toBe(200);
+    expect(onStart.body.data.itineraries.length).toBeGreaterThan(0);
+
+    const onEnd = await request(app).get('/api/journeys/search').query({
+      city: 'chennai',
+      originLat: 13.0827,
+      originLon: 80.2707,
+      destLat: 13.0418,
+      destLon: 80.2341,
+      date: '2030-05-01',
+      departTime: '08:00',
+    });
+    expect(onEnd.status).toBe(200);
+    expect(onEnd.body.data.itineraries.length).toBeGreaterThan(0);
+
+    const afterEnd = await request(app).get('/api/journeys/search').query({
+      city: 'chennai',
+      originLat: 13.0827,
+      originLon: 80.2707,
+      destLat: 13.0418,
+      destLon: 80.2341,
+      date: '2030-05-02',
+      departTime: '08:00',
+    });
+    expect(afterEnd.status).toBe(200);
+    expect(afterEnd.body.data.itineraries).toHaveLength(0);
+
+    const sameSpot = await request(app).get('/api/journeys/search').query({
+      city: 'chennai',
+      originLat: 13.0827,
+      originLon: 80.2707,
+      destLat: 13.0827,
+      destLon: 80.2707,
+      date: '2026-12-14',
+    });
+    expect(sameSpot.status).toBe(200);
+    expect(sameSpot.body.data.itineraries[0]).toMatchObject({
+      id: 'walk_direct',
+      total_walk_meters: 0,
+      total_duration_seconds: 0,
+      legs: [],
+    });
+  });
 });

@@ -88,6 +88,34 @@ export async function searchJourneys(input: SearchJourneyInput): Promise<SearchJ
 
   const t0 = performance.now();
   const straightMeters = haversineMeters(origin.lat, origin.lon, destination.lat, destination.lon);
+  if (straightMeters < 1) {
+    const startSecs = input.departAfterSecs ?? input.arriveBySecs ?? 28800;
+    return {
+      origin,
+      destination,
+      status: 'ok',
+      compute_ms: Math.round((performance.now() - t0) * 100) / 100,
+      itineraries: [
+        {
+          id: 'walk_direct',
+          total_duration_seconds: 0,
+          duration_range_seconds: [0, 0],
+          total_walk_meters: 0,
+          total_wait_seconds: 0,
+          transfers: 0,
+          departure_time: secsToGtfsTime(startSecs),
+          arrival_time: secsToGtfsTime(startSecs),
+          provenance: 'estimated',
+          ranking: {
+            sort_by: input.sortBy,
+            rank: 1,
+            criteria_summary: 'Origin and destination are at the same location',
+          },
+          legs: [],
+        },
+      ],
+    };
+  }
   if (straightMeters < 500) {
     const walk = await computeWalkingRoute(origin.lat, origin.lon, destination.lat, destination.lon);
     const startSecs =

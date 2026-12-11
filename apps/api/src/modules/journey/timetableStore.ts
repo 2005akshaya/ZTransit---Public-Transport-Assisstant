@@ -60,18 +60,22 @@ async function loadSnapshotFromPostgres(cityId: string): Promise<TimetableSnapsh
       friday: boolean;
       saturday: boolean;
       sunday: boolean;
-      start_date: Date;
-      end_date: Date;
+      start_date: string;
+      end_date: string;
     }>(
-      'SELECT service_id, monday, tuesday, wednesday, thursday, friday, saturday, sunday, start_date, end_date FROM calendars WHERE city_id = $1',
+      `SELECT service_id, monday, tuesday, wednesday, thursday, friday, saturday, sunday,
+              TO_CHAR(start_date, 'YYYY-MM-DD') AS start_date,
+              TO_CHAR(end_date, 'YYYY-MM-DD') AS end_date
+       FROM calendars WHERE city_id = $1`,
       [cityId],
     );
     const calDatesRes = await client.query<{
       service_id: string;
-      service_date: Date;
+      service_date: string;
       exception_type: number;
     }>(
-      'SELECT service_id, service_date, exception_type FROM calendar_dates WHERE city_id = $1',
+      `SELECT service_id, TO_CHAR(service_date, 'YYYY-MM-DD') AS service_date, exception_type
+       FROM calendar_dates WHERE city_id = $1`,
       [cityId],
     );
     const patternsRes = await client.query<{
@@ -134,14 +138,14 @@ async function loadSnapshotFromPostgres(cityId: string): Promise<TimetableSnapsh
       return {
         service_id: c.service_id,
         weekday_mask: mask,
-        start_date: c.start_date.toISOString().slice(0, 10),
-        end_date: c.end_date.toISOString().slice(0, 10),
+        start_date: c.start_date,
+        end_date: c.end_date,
       };
     });
 
     const calendar_dates: SnapshotCalendarDate[] = calDatesRes.rows.map((cd) => ({
       service_id: cd.service_id,
-      service_date: cd.service_date.toISOString().slice(0, 10),
+      service_date: cd.service_date,
       exception_type: cd.exception_type === 2 ? 2 : 1,
     }));
 
