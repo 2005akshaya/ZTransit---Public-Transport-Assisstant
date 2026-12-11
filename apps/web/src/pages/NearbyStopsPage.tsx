@@ -3,14 +3,16 @@ import { LocateFixed, MapPin, Search } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { StopSummary } from '@ztransit/shared';
 import { api } from '../api/client';
+import { useCity } from '../context/CityContext';
 import { ProvenanceBadge } from '../components/ProvenanceBadge';
 import { EmptyState, ErrorBanner, LoadingSpinner } from '../components/StatusStates';
 import { TransitMap } from '../components/TransitMap';
 import { formatDistance } from '../utils/format';
 
 export function NearbyStopsPage() {
-  const [lat, setLat] = useState(13.0827);
-  const [lon, setLon] = useState(80.2707);
+  const { selectedCityId, selectedCity } = useCity();
+  const [lat, setLat] = useState(selectedCity.center_lat);
+  const [lon, setLon] = useState(selectedCity.center_lon);
   const [radius, setRadius] = useState(600);
   const [stopQuery, setStopQuery] = useState('');
   const [mode, setMode] = useState<'nearby' | 'text'>('nearby');
@@ -19,11 +21,17 @@ export function NearbyStopsPage() {
   const [error, setError] = useState<string | null>(null);
 
   const loadNearby = async (nextLat: number, nextLon: number, nextRadius: number) => {
+    if (!selectedCity.is_active) {
+      setStops([]);
+      setLoading(false);
+      setError(null);
+      return;
+    }
     setMode('nearby');
     setLoading(true);
     setError(null);
     try {
-      const res = await api.getNearbyStops(nextLat, nextLon, nextRadius, 25);
+      const res = await api.getNearbyStops(nextLat, nextLon, nextRadius, 25, selectedCityId);
       setStops(res.data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load nearby stops.');
@@ -38,11 +46,12 @@ export function NearbyStopsPage() {
       void loadNearby(lat, lon, radius);
       return;
     }
+    if (!selectedCity.is_active) return;
     setMode('text');
     setLoading(true);
     setError(null);
     try {
-      const res = await api.searchStops(stopQuery.trim(), 25);
+      const res = await api.searchStops(stopQuery.trim(), 25, selectedCityId);
       setStops(res.data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Stop search failed.');
@@ -50,6 +59,12 @@ export function NearbyStopsPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    setLat(selectedCity.center_lat);
+    setLon(selectedCity.center_lon);
+    void loadNearby(selectedCity.center_lat, selectedCity.center_lon, radius);
+  }, [selectedCityId, selectedCity.is_active]);
 
   useEffect(() => {
     void loadNearby(lat, lon, radius);
@@ -87,9 +102,9 @@ export function NearbyStopsPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Nearby Bus Stops</h1>
+          <h1 className="text-2xl font-bold text-slate-900">Nearby {selectedCity.name} Stops</h1>
           <p className="text-sm text-slate-600">
-            PostGIS geospatial stop lookup & serving MTC routes.
+            PostGIS geospatial stop lookup & serving routes in {selectedCity.name}.
           </p>
         </div>
         <button
@@ -145,9 +160,12 @@ export function NearbyStopsPage() {
         <EmptyState
           title="No bus stops found"
           description={
-            mode === 'nearby'
-              ? 'Try increasing the search radius or using another Chennai area name.'
-              : 'No stops matched your search term.'
+            !selectedCity.is_active
+              ? selectedCity.coverage_notes ??
+                `${selectedCity.name} does not have an active stop dataset yet.`
+              : mode === 'nearby'
+                ? `Try increasing the search radius or searching another ${selectedCity.name} area.`
+                : 'No stops matched your search term.'
           }
         />
       )}

@@ -1,6 +1,7 @@
 import type {
   ApiErrorBody,
   ApiMeta,
+  CityConfigDto,
   GeocodePlace,
   JourneyItinerary,
   JourneySortOption,
@@ -52,6 +53,7 @@ export interface HealthResponse {
     stats: { routes: number; stops: number; trips: number; active_cities: number } | null;
     capabilities: {
       ors_configured: boolean;
+      live_vehicle_tracking_by_city?: Record<string, boolean>;
       live_vehicle_tracking_chennai: boolean;
     };
   };
@@ -75,37 +77,46 @@ export interface JourneySearchApiResponse {
 export const api = {
   getHealth: () => requestJson<HealthResponse>('/api/health'),
 
-  searchRoutes: (q: string, limit = 25) =>
+  getCities: () =>
+    requestJson<{
+      meta: { request_id: string; state_code: string; state_name: string; count: number };
+      data: CityConfigDto[];
+    }>('/api/cities'),
+
+  searchRoutes: (q: string, limit = 25, city = 'chennai', agencyId?: string) =>
     requestJson<{ meta: ApiMeta; pagination: { total: number }; data: RouteSummary[] }>(
-      `/api/routes?city=chennai&q=${encodeURIComponent(q)}&limit=${limit}`,
+      `/api/routes?city=${encodeURIComponent(city)}&q=${encodeURIComponent(q)}&limit=${limit}${
+        agencyId ? `&agencyId=${encodeURIComponent(agencyId)}` : ''
+      }`,
     ),
 
-  getRouteDetail: (routeId: string) =>
+  getRouteDetail: (routeId: string, city = 'chennai') =>
     requestJson<{ meta: ApiMeta; data: RouteDetail }>(
-      `/api/routes/${encodeURIComponent(routeId)}?city=chennai`,
+      `/api/routes/${encodeURIComponent(routeId)}?city=${encodeURIComponent(city)}`,
     ),
 
-  searchStops: (q: string, limit = 25) =>
+  searchStops: (q: string, limit = 25, city = 'chennai') =>
     requestJson<{ meta: ApiMeta; pagination: { total: number }; data: StopSummary[] }>(
-      `/api/stops?city=chennai&q=${encodeURIComponent(q)}&limit=${limit}`,
+      `/api/stops?city=${encodeURIComponent(city)}&q=${encodeURIComponent(q)}&limit=${limit}`,
     ),
 
-  getNearbyStops: (lat: number, lon: number, radius = 600, limit = 20) =>
+  getNearbyStops: (lat: number, lon: number, radius = 600, limit = 20, city = 'chennai') =>
     requestJson<{ meta: ApiMeta; data: StopSummary[] }>(
-      `/api/stops/nearby?city=chennai&lat=${lat}&lon=${lon}&radius=${radius}&limit=${limit}`,
+      `/api/stops/nearby?city=${encodeURIComponent(city)}&lat=${lat}&lon=${lon}&radius=${radius}&limit=${limit}`,
     ),
 
-  autocompleteLocations: (q: string, limit = 6) =>
+  autocompleteLocations: (q: string, limit = 6, city = 'chennai') =>
     requestJson<{ meta: ApiMeta; data: GeocodePlace[] }>(
-      `/api/geocoding/search?city=chennai&q=${encodeURIComponent(q)}&mode=autocomplete&limit=${limit}`,
+      `/api/geocoding/search?city=${encodeURIComponent(city)}&q=${encodeURIComponent(q)}&mode=autocomplete&limit=${limit}`,
     ),
 
-  reverseGeocode: (lat: number, lon: number) =>
+  reverseGeocode: (lat: number, lon: number, city = 'chennai') =>
     requestJson<{ meta: ApiMeta; data: GeocodePlace }>(
-      `/api/geocoding/reverse?city=chennai&lat=${lat}&lon=${lon}`,
+      `/api/geocoding/reverse?city=${encodeURIComponent(city)}&lat=${lat}&lon=${lon}`,
     ),
 
   searchJourneys: (params: {
+    city?: string;
     originLat?: number;
     originLon?: number;
     originQuery?: string;
@@ -118,7 +129,7 @@ export const api = {
     maxTransfers?: number;
     sortBy?: JourneySortOption;
   }) => {
-    const qs = new URLSearchParams({ city: 'chennai' });
+    const qs = new URLSearchParams({ city: params.city ?? 'chennai' });
     if (params.originLat !== undefined && params.originLon !== undefined) {
       qs.set('originLat', String(params.originLat));
       qs.set('originLon', String(params.originLon));
@@ -137,13 +148,13 @@ export const api = {
     return requestJson<JourneySearchApiResponse>(`/api/journeys/search?${qs.toString()}`);
   },
 
-  getTripSchedule: (tripId: string) =>
+  getTripSchedule: (tripId: string, city = 'chennai') =>
     requestJson<{ meta: ApiMeta; data: TripScheduleDto }>(
-      `/api/schedules/${encodeURIComponent(tripId)}?city=chennai`,
+      `/api/schedules/${encodeURIComponent(tripId)}?city=${encodeURIComponent(city)}`,
     ),
 
-  getRouteDepartures: (routeId: string, date?: string, fromHour = 0) => {
-    const qs = new URLSearchParams({ city: 'chennai', fromHour: String(fromHour) });
+  getRouteDepartures: (routeId: string, date?: string, fromHour = 0, city = 'chennai') => {
+    const qs = new URLSearchParams({ city, fromHour: String(fromHour) });
     if (date) qs.set('date', date);
     return requestJson<{
       meta: ApiMeta;
@@ -164,9 +175,9 @@ export const api = {
     }>(`/api/schedules/route/${encodeURIComponent(routeId)}?${qs.toString()}`);
   },
 
-  getVehicleLocation: async (vehicleId: string): Promise<VehicleLocationResponse> => {
+  getVehicleLocation: async (vehicleId: string, city = 'chennai'): Promise<VehicleLocationResponse> => {
     const res = await fetch(
-      apiUrl(`/api/vehicles/${encodeURIComponent(vehicleId)}/location?city=chennai`),
+      apiUrl(`/api/vehicles/${encodeURIComponent(vehicleId)}/location?city=${encodeURIComponent(city)}`),
     );
     const json = (await res.json()) as { data?: VehicleLocationResponse } & ApiErrorBody;
     if (json.data) return json.data;
@@ -177,7 +188,7 @@ export const api = {
     );
   },
 
-  listLiveVehicles: (routeId?: string) =>
+  listLiveVehicles: (routeId?: string, city = 'chennai') =>
     requestJson<{
       meta: ApiMeta;
       data: {
@@ -199,6 +210,6 @@ export const api = {
         }>;
       };
     }>(
-      `/api/vehicles?city=chennai${routeId ? `&routeId=${encodeURIComponent(routeId)}` : ''}`,
+      `/api/vehicles?city=${encodeURIComponent(city)}${routeId ? `&routeId=${encodeURIComponent(routeId)}` : ''}`,
     ),
 };

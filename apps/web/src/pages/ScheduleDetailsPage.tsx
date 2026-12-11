@@ -3,6 +3,7 @@ import { Calendar, Clock } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import type { TripScheduleDto } from '@ztransit/shared';
 import { api } from '../api/client';
+import { useCity } from '../context/CityContext';
 import { ProvenanceBadge } from '../components/ProvenanceBadge';
 import { EmptyState, ErrorBanner, LoadingSpinner } from '../components/StatusStates';
 import { formatGtfsTimeShort } from '../utils/format';
@@ -19,6 +20,7 @@ const DAY_LABELS: Array<{ key: keyof NonNullable<TripScheduleDto['calendar']>; l
 
 export function ScheduleDetailsPage() {
   const { tripId, routeId } = useParams<{ tripId?: string; routeId?: string }>();
+  const { selectedCityId } = useCity();
   const [trip, setTrip] = useState<TripScheduleDto | null>(null);
   const [departures, setDepartures] = useState<
     Array<{
@@ -41,18 +43,18 @@ export function ScheduleDetailsPage() {
     setError(null);
     if (tripId) {
       api
-        .getTripSchedule(tripId)
+        .getTripSchedule(tripId, selectedCityId)
         .then((res) => setTrip(res.data))
         .catch((err) => setError(err instanceof Error ? err.message : 'Unable to load trip schedule.'))
         .finally(() => setLoading(false));
     } else if (routeId) {
       api
-        .getRouteDepartures(routeId, dateStr, 0)
+        .getRouteDepartures(routeId, dateStr, 0, selectedCityId)
         .then((res) => setDepartures(res.data.departures))
         .catch((err) => setError(err instanceof Error ? err.message : 'Unable to load departures.'))
         .finally(() => setLoading(false));
     }
-  }, [tripId, routeId, dateStr]);
+  }, [tripId, routeId, dateStr, selectedCityId]);
 
   if (routeId) {
     return (

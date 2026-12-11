@@ -3,12 +3,14 @@ import { Bus, Clock, Footprints, Repeat } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { JourneyItinerary, JourneySortOption } from '@ztransit/shared';
 import { api, type JourneySearchApiResponse } from '../api/client';
+import { useCity } from '../context/CityContext';
 import { ProvenanceBadge } from '../components/ProvenanceBadge';
 import { EmptyState, ErrorBanner, LoadingSpinner } from '../components/StatusStates';
 import { TransitMap, type MapLine, type MapMarker } from '../components/TransitMap';
 import { formatDistance, formatDuration, formatGtfsTimeShort } from '../utils/format';
 
 export function JourneyResultsPage() {
+  const { selectedCityId, selectedCity } = useCity();
   const [searchParams, setSearchParams] = useSearchParams();
   const [data, setData] = useState<JourneySearchApiResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -18,6 +20,12 @@ export function JourneyResultsPage() {
   const sortBy = (searchParams.get('sortBy') as JourneySortOption) || 'fastest';
 
   const fetchResults = async () => {
+    if (!selectedCity.is_active) {
+      setData(null);
+      setLoading(false);
+      setError(null);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -27,6 +35,7 @@ export function JourneyResultsPage() {
       const destLon = searchParams.get('destLon');
 
       const res = await api.searchJourneys({
+        city: selectedCityId,
         originLat: originLat ? Number(originLat) : undefined,
         originLon: originLon ? Number(originLon) : undefined,
         originQuery: searchParams.get('originQuery') ?? undefined,
@@ -52,7 +61,7 @@ export function JourneyResultsPage() {
 
   useEffect(() => {
     void fetchResults();
-  }, [searchParams]);
+  }, [searchParams, selectedCityId, selectedCity.is_active]);
 
   const selectedItinerary: JourneyItinerary | undefined = useMemo(
     () => data?.data.itineraries.find((i) => i.id === selectedId) ?? data?.data.itineraries[0],
@@ -113,9 +122,9 @@ export function JourneyResultsPage() {
           color: '#64748b',
           dashed: true,
         });
-      } else if (leg.mode === 'BUS' && leg.from_stop && leg.to_stop) {
+      } else if (leg.mode !== 'WALK' && leg.from_stop && leg.to_stop) {
         lines.push({
-          id: `bus-${idx}`,
+          id: `transit-${idx}`,
           coordinates: [
             [leg.from_stop.stop_lon, leg.from_stop.stop_lat],
             [leg.to_stop.stop_lon, leg.to_stop.stop_lat],
@@ -167,7 +176,7 @@ export function JourneyResultsPage() {
           <div className="flex items-center gap-2">
             <ProvenanceBadge provenance="scheduled" />
             <span>
-              Dataset: <strong>{data.meta.dataset_version ?? 'Chennai GTFS'}</strong>
+              Dataset: <strong>{data.meta.dataset_version ?? `${selectedCity.name} GTFS`}</strong>
               {data.meta.last_verified_at
                 ? ` · Verified ${new Date(data.meta.last_verified_at).toLocaleDateString()}`
                 : ''}
@@ -177,8 +186,30 @@ export function JourneyResultsPage() {
         </div>
       )}
 
-      {loading && <LoadingSpinner label="Calculating optimal bus routes & transfers..." />}
-      {error && <ErrorBanner message={error} onRetry={() => void fetchResults()} />}
+      {!selectedCity.is_active && (
+        <EmptyState
+          title={`Journey planning unavailable for ${selectedCity.name}`}
+          description={
+            selectedCity.coverage_notes ??
+            `${selectedCity.name} does not have an active verified transit schedule yet.`
+          }
+          action={
+            <Link
+              to="/cities"
+              className="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700"
+            >
+              View Tamil Nadu City Coverage
+            </Link>
+          }
+        />
+      )}
+
+      {selectedCity.is_active && loading && (
+        <LoadingSpinner label={`Calculating optimal ${selectedCity.name} routes & transfers...`} />
+      )}
+      {selectedCity.is_active && error && (
+        <ErrorBanner message={error} onRetry={() => void fetchResults()} />
+      )}
 
       {!loading && !error && data && data.data.itineraries.length === 0 && (
         <EmptyState
@@ -228,9 +259,12 @@ export function JourneyResultsPage() {
                       </p>
                       <p className="text-[11px] text-slate-500">
                         {itin.transfers === 0
-                          ? 'Direct bus'
+                          ? 'Direct route'
                           : `${itin.transfers} transfer${itin.transfers > 1 ? 's' : ''}`}{' '}
-                        · Walk {formatDistance(itin.total_walk_meters)}
+                        · Walk {formatDistance(itin.total_walk_meters)} ·{' '}
+                        {itin.fare?.available
+                          ? `${itin.fare.currency_type ?? 'INR'} ${itin.fare.price?.toFixed(2)}`
+                          : 'Fare unavailable'}
                       </p>
                     </div>
                   </div>
@@ -266,8 +300,13 @@ export function JourneyResultsPage() {
                                     onClick={(e) => e.stopPropagation()}
                                     className="rounded-md bg-brand-50 px-2 py-0.5 text-xs font-bold text-brand-700 hover:bg-brand-100"
                                   >
-                                    Bus {leg.route_short_name}
+                                    {leg.mode} {leg.route_short_name}
                                   </Link>
+                                  {leg.agency_name && (
+                                    <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
+                                      {leg.agency_name}
+                                    </span>
+                                  )}
                                   <span className="text-xs font-medium text-slate-500">
                                     {leg.intermediate_stops_count ?? 0} intermediate stops
                                   </span>

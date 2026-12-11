@@ -6,47 +6,84 @@ export interface LocationSelection {
 
 export interface RecentJourneySearch {
   id: string;
+  city_id?: string;
   origin: LocationSelection;
   destination: LocationSelection;
   timestamp: string;
 }
 
 const RECENT_KEY = 'ztransit_recent_searches_v1';
+const CITY_KEY = 'ztransit_selected_city_v1';
 
-export function getRecentSearches(): RecentJourneySearch[] {
+export function getStoredCityId(): string {
+  try {
+    return localStorage.getItem(CITY_KEY) || 'chennai';
+  } catch {
+    return 'chennai';
+  }
+}
+
+export function setStoredCityId(cityId: string): void {
+  try {
+    localStorage.setItem(CITY_KEY, cityId);
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function getRecentSearches(cityId = 'chennai'): RecentJourneySearch[] {
   try {
     const raw = localStorage.getItem(RECENT_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as RecentJourneySearch[];
-    return Array.isArray(parsed) ? parsed.slice(0, 6) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item) => (item.city_id ?? 'chennai') === cityId).slice(0, 6);
   } catch {
     return [];
   }
 }
 
-export function saveRecentSearch(origin: LocationSelection, destination: LocationSelection): void {
+export function saveRecentSearch(
+  origin: LocationSelection,
+  destination: LocationSelection,
+  cityId = 'chennai',
+): void {
   try {
-    const current = getRecentSearches().filter(
-      (item) => !(item.origin.label === origin.label && item.destination.label === destination.label),
+    const raw = localStorage.getItem(RECENT_KEY);
+    const all: RecentJourneySearch[] = raw ? (JSON.parse(raw) as RecentJourneySearch[]) : [];
+    const current = (Array.isArray(all) ? all : []).filter(
+      (item) =>
+        !(
+          (item.city_id ?? 'chennai') === cityId &&
+          item.origin.label === origin.label &&
+          item.destination.label === destination.label
+        ),
     );
     const updated: RecentJourneySearch[] = [
       {
         id: `${Date.now()}`,
+        city_id: cityId,
         origin,
         destination,
         timestamp: new Date().toISOString(),
       },
       ...current,
-    ].slice(0, 6);
+    ].slice(0, 18);
     localStorage.setItem(RECENT_KEY, JSON.stringify(updated));
   } catch {
     // Ignore storage quota errors
   }
 }
 
-export function clearRecentSearches(): void {
+export function clearRecentSearches(cityId = 'chennai'): void {
   try {
-    localStorage.removeItem(RECENT_KEY);
+    const raw = localStorage.getItem(RECENT_KEY);
+    if (!raw) return;
+    const all = JSON.parse(raw) as RecentJourneySearch[];
+    const remaining = (Array.isArray(all) ? all : []).filter(
+      (item) => (item.city_id ?? 'chennai') !== cityId,
+    );
+    localStorage.setItem(RECENT_KEY, JSON.stringify(remaining));
   } catch {
     // Ignore
   }

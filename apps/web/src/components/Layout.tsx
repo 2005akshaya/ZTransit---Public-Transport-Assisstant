@@ -1,5 +1,17 @@
-import { Bus, Compass, Home, Map as MapIcon, MapPin, Radio, Route } from 'lucide-react';
-import { Link, NavLink } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import {
+  Bus,
+  ChevronDown,
+  Compass,
+  Globe2,
+  Home,
+  Map as MapIcon,
+  MapPin,
+  Radio,
+  Route,
+} from 'lucide-react';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { COVERAGE_BADGE_MAP, useCity } from '../context/CityContext';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Home', icon: Home },
@@ -11,21 +23,104 @@ const NAV_ITEMS = [
 ];
 
 export function Layout({ children }: { children: React.ReactNode }) {
+  const { cities, selectedCity, selectCity } = useCity();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, []);
+
+  const cov = COVERAGE_BADGE_MAP[selectedCity.coverage_status];
+
   return (
     <div className="flex min-h-screen flex-col bg-slate-50">
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
-          <Link to="/" className="flex items-center gap-2.5 font-bold text-slate-900">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white shadow-sm">
-              <Bus className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <div>
-              <span className="text-lg tracking-tight">ZTransit</span>
-              <span className="ml-2 rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600">
-                Chennai
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
+          <div className="flex items-center gap-2.5">
+            <Link to="/" className="flex items-center gap-2.5 font-bold text-slate-900">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white shadow-sm">
+                <Bus className="h-5 w-5" aria-hidden="true" />
               </span>
+              <span className="text-lg tracking-tight">ZTransit</span>
+            </Link>
+
+            {/* Functional Tamil Nadu City Selector */}
+            <div className="relative" ref={dropdownRef}>
+              <button
+                type="button"
+                onClick={() => setMenuOpen((v) => !v)}
+                aria-expanded={menuOpen}
+                aria-label="Select Tamil Nadu city"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50/80 px-2.5 py-1.5 text-xs font-semibold text-brand-700 transition hover:bg-brand-100"
+              >
+                <MapPin className="h-3.5 w-3.5 shrink-0" />
+                <span>{selectedCity.name}</span>
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-75" />
+              </button>
+
+              {menuOpen && (
+                <div className="absolute left-0 mt-2 w-72 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl sm:w-80">
+                  <div className="px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Tamil Nadu Cities
+                  </div>
+                  <div className="max-h-64 space-y-1 overflow-y-auto">
+                    {cities.map((c) => {
+                      const cCov = COVERAGE_BADGE_MAP[c.coverage_status];
+                      const active = c.city_id === selectedCity.city_id;
+                      return (
+                        <button
+                          key={c.city_id}
+                          type="button"
+                          onClick={() => {
+                            selectCity(c.city_id);
+                            setMenuOpen(false);
+                          }}
+                          className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs transition ${
+                            active
+                              ? 'bg-brand-50 font-semibold text-brand-800'
+                              : 'text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          <div>
+                            <div className="font-semibold">{c.name}</div>
+                            <div className="text-[11px] text-slate-500">
+                              {c.district_name} District
+                            </div>
+                          </div>
+                          <span
+                            className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${cCov.badgeClass}`}
+                          >
+                            {cCov.label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="mt-2 border-t border-slate-100 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        navigate('/cities');
+                      }}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-brand-600 px-3 py-2 text-xs font-semibold text-white hover:bg-brand-700"
+                    >
+                      <Globe2 className="h-3.5 w-3.5" />
+                      Explore All Tamil Nadu Cities
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
-          </Link>
+          </div>
 
           <nav aria-label="Primary navigation" className="hidden items-center gap-1 md:flex">
             {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
@@ -45,24 +140,61 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 {label}
               </NavLink>
             ))}
+            <NavLink
+              to="/cities"
+              className={({ isActive }) =>
+                `inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
+                  isActive
+                    ? 'bg-brand-50 text-brand-700'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`
+              }
+            >
+              <Globe2 className="h-4 w-4" aria-hidden="true" />
+              Cities
+            </NavLink>
           </nav>
         </div>
+
+        {/* Unsupported / Pending City Coverage Banner */}
+        {!selectedCity.is_active && (
+          <div className="border-t border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">
+            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
+              <span>
+                <strong>{selectedCity.name}</strong> ({cov.label}):{' '}
+                {selectedCity.coverage_notes ?? cov.summary}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => selectCity('chennai')}
+                  className="rounded-lg bg-amber-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-amber-800"
+                >
+                  Switch to Chennai (Active)
+                </button>
+                <Link to="/cities" className="font-semibold underline">
+                  City Coverage
+                </Link>
+              </div>
+            </div>
+          </div>
+        )}
       </header>
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-24 pt-6 md:pb-10">{children}</main>
 
       <footer className="hidden border-t border-slate-200 bg-white py-4 text-xs text-slate-500 md:block">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4">
-          <span>ZTransit — Public Transport Assistant (Chennai MVP)</span>
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4">
           <span>
-            Map © OpenStreetMap contributors (ODbL) · Schedules: MTC ChennaiGTFS (Static)
+            ZTransit Tamil Nadu — {selectedCity.name} ({selectedCity.district_name} District)
           </span>
+          <span className="truncate">{selectedCity.attribution_text}</span>
         </div>
       </footer>
 
       <nav
         aria-label="Mobile bottom navigation"
-        className="fixed bottom-0 left-0 right-0 z-20 grid grid-cols-6 border-t border-slate-200 bg-white py-1 md:hidden"
+        className="fixed bottom-0 left-0 right-0 z-20 grid grid-cols-7 border-t border-slate-200 bg-white py-1 md:hidden"
       >
         {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
           <NavLink
@@ -70,7 +202,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             to={to}
             end={to === '/'}
             className={({ isActive }) =>
-              `flex flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-medium ${
+              `flex flex-col items-center justify-center gap-0.5 py-1.5 text-[10px] font-medium ${
                 isActive ? 'text-brand-600' : 'text-slate-500'
               }`
             }
@@ -79,6 +211,17 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <span>{label}</span>
           </NavLink>
         ))}
+        <NavLink
+          to="/cities"
+          className={({ isActive }) =>
+            `flex flex-col items-center justify-center gap-0.5 py-1.5 text-[10px] font-medium ${
+              isActive ? 'text-brand-600' : 'text-slate-500'
+            }`
+          }
+        >
+          <Globe2 className="h-4 w-4" aria-hidden="true" />
+          <span>Cities</span>
+        </NavLink>
       </nav>
     </div>
   );

@@ -3,10 +3,12 @@ import { ArrowUpDown, Search } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { JourneySortOption } from '@ztransit/shared';
 import { LocationInput } from '../components/LocationInput';
+import { useCity } from '../context/CityContext';
 import { saveRecentSearch, type LocationSelection } from '../utils/storage';
 
 export function JourneySearchPage() {
   const navigate = useNavigate();
+  const { selectedCityId, selectedCity } = useCity();
   const [origin, setOrigin] = useState<LocationSelection>({ label: '' });
   const [destination, setDestination] = useState<LocationSelection>({ label: '' });
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
@@ -23,7 +25,7 @@ export function JourneySearchPage() {
       return;
     }
     setError(null);
-    saveRecentSearch(origin, destination);
+    saveRecentSearch(origin, destination, selectedCityId);
 
     const qs = new URLSearchParams({
       date,
@@ -51,9 +53,9 @@ export function JourneySearchPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Plan a Bus Journey</h1>
+        <h1 className="text-2xl font-bold text-slate-900">Plan a Journey in {selectedCity.name}</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Multi-criteria RAPTOR routing across verified Chennai bus schedules and walking transfers.
+          Multi-criteria RAPTOR routing across verified {selectedCity.name} transit schedules and walking transfers.
         </p>
       </div>
 

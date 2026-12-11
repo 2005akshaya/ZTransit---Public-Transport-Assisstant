@@ -3,14 +3,17 @@ import { ArrowRight, Bus, Calendar, Search } from 'lucide-react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import type { RouteDetail, RouteSummary } from '@ztransit/shared';
 import { api } from '../api/client';
+import { useCity } from '../context/CityContext';
 import { ProvenanceBadge } from '../components/ProvenanceBadge';
 import { EmptyState, ErrorBanner, LoadingSpinner } from '../components/StatusStates';
 import { TransitMap } from '../components/TransitMap';
 
 export function RouteDetailsPage() {
   const { id } = useParams<{ id: string }>();
+  const { selectedCityId, selectedCity } = useCity();
   const [searchParams, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState(searchParams.get('q') ?? '');
+  const [selectedAgencyId, setSelectedAgencyId] = useState<string>('');
   const [routes, setRoutes] = useState<RouteSummary[]>([]);
   const [detail, setDetail] = useState<RouteDetail | null>(null);
   const [selectedPatternIdx, setSelectedPatternIdx] = useState(0);
@@ -18,11 +21,22 @@ export function RouteDetailsPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    setSelectedAgencyId('');
+  }, [selectedCityId]);
+
+  useEffect(() => {
+    if (!selectedCity.is_active) {
+      setDetail(null);
+      setRoutes([]);
+      setLoading(false);
+      setError(null);
+      return;
+    }
     if (id) {
       setLoading(true);
       setError(null);
       api
-        .getRouteDetail(id)
+        .getRouteDetail(id, selectedCityId)
         .then((res) => {
           setDetail(res.data);
           setSelectedPatternIdx(0);
@@ -34,12 +48,12 @@ export function RouteDetailsPage() {
       setLoading(true);
       setError(null);
       api
-        .searchRoutes(searchParams.get('q') ?? '', 30)
+        .searchRoutes(searchParams.get('q') ?? '', 30, selectedCityId, selectedAgencyId || undefined)
         .then((res) => setRoutes(res.data))
         .catch((err) => setError(err instanceof Error ? err.message : 'Failed to search routes.'))
         .finally(() => setLoading(false));
     }
-  }, [id, searchParams]);
+  }, [id, searchParams, selectedCityId, selectedAgencyId, selectedCity.is_active]);
 
   const activePattern = detail?.patterns[selectedPatternIdx];
 
@@ -162,11 +176,43 @@ export function RouteDetailsPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Chennai Bus Routes</h1>
+        <h1 className="text-2xl font-bold text-slate-900">{selectedCity.name} Transit Routes</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Search 4,611 verified MTC bus routes by route number or terminal name.
+          {selectedCity.is_active
+            ? `Search ${selectedCity.route_count.toLocaleString()} verified routes by route number or terminal name.`
+            : selectedCity.coverage_notes ?? `No verified routes onboarded yet for ${selectedCity.name}.`}
         </p>
       </div>
+
+      {selectedCity.operators.length > 1 && (
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onClick={() => setSelectedAgencyId('')}
+            className={`rounded-xl px-3 py-1.5 text-xs font-semibold ${
+              selectedAgencyId === ''
+                ? 'bg-brand-600 text-white'
+                : 'border border-slate-200 bg-white text-slate-600'
+            }`}
+          >
+            All Operators
+          </button>
+          {selectedCity.operators.map((op) => (
+            <button
+              key={op.agency_id}
+              type="button"
+              onClick={() => setSelectedAgencyId(op.agency_id)}
+              className={`rounded-xl px-3 py-1.5 text-xs font-semibold ${
+                selectedAgencyId === op.agency_id
+                  ? 'bg-brand-600 text-white'
+                  : 'border border-slate-200 bg-white text-slate-600'
+              }`}
+            >
+              {op.operator_code ?? op.agency_name}
+            </button>
+          ))}
+        </div>
+      )}
 
       <form
         onSubmit={(e) => {
@@ -191,12 +237,16 @@ export function RouteDetailsPage() {
         </button>
       </form>
 
-      {loading && <LoadingSpinner label="Searching Chennai bus routes..." />}
+      {loading && <LoadingSpinner label={`Searching ${selectedCity.name} routes...`} />}
       {error && <ErrorBanner message={error} />}
       {!loading && !error && routes.length === 0 && (
         <EmptyState
           title="No matching routes found"
-          description="Try another MTC route code like 21G, 29A, 570, or a major terminus name."
+          description={
+            selectedCity.is_active
+              ? `Try another route code or terminus name in ${selectedCity.name}.`
+              : `${selectedCity.name} does not have an active transit dataset yet.`
+          }
         />
       )}
 

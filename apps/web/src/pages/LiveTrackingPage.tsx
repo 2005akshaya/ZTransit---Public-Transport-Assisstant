@@ -3,11 +3,13 @@ import { Info, Radio, RefreshCw, Search } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { VehicleLocationResponse } from '@ztransit/shared';
 import { api, type HealthResponse } from '../api/client';
+import { useCity } from '../context/CityContext';
 import { ProvenanceBadge } from '../components/ProvenanceBadge';
 import { ErrorBanner, LoadingSpinner } from '../components/StatusStates';
 import { TransitMap } from '../components/TransitMap';
 
 export function LiveTrackingPage() {
+  const { selectedCityId, selectedCity } = useCity();
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [vehicleId, setVehicleId] = useState('MTC-101');
   const [vehicleResp, setVehicleResp] = useState<VehicleLocationResponse | null>(null);
@@ -21,13 +23,30 @@ export function LiveTrackingPage() {
   const [lastCheckedAt, setLastCheckedAt] = useState<string | null>(null);
 
   const checkLiveStatus = async (vid: string) => {
+    if (!selectedCity.is_active) {
+      setVehicleResp({
+        vehicle_id: vid,
+        city_id: selectedCityId,
+        live_available: false,
+        provenance: 'unavailable',
+        reason: selectedCity.coverage_notes ?? `Live tracking is unavailable for ${selectedCity.name}.`,
+      });
+      setRouteLiveSummary({
+        live_available: false,
+        provenance: 'unavailable',
+        reason: selectedCity.coverage_notes ?? `Live tracking is unavailable for ${selectedCity.name}.`,
+      });
+      setLoading(false);
+      setError(null);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
       const [h, v, listRes] = await Promise.all([
         api.getHealth(),
-        api.getVehicleLocation(vid),
-        api.listLiveVehicles(),
+        api.getVehicleLocation(vid, selectedCityId),
+        api.listLiveVehicles(undefined, selectedCityId),
       ]);
       setHealth(h);
       setVehicleResp(v);
@@ -46,7 +65,7 @@ export function LiveTrackingPage() {
 
   useEffect(() => {
     void checkLiveStatus(vehicleId);
-  }, []);
+  }, [selectedCityId, selectedCity.is_active]);
 
   return (
     <div className="space-y-5">
@@ -79,7 +98,7 @@ export function LiveTrackingPage() {
           type="text"
           value={vehicleId}
           onChange={(e) => setVehicleId(e.target.value)}
-          placeholder="Enter Vehicle ID (e.g. MTC-101)..."
+          placeholder="Enter Vehicle ID (e.g. BUS-101)..."
           className="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm shadow-sm"
         />
         <button
@@ -103,7 +122,7 @@ export function LiveTrackingPage() {
             <div className="flex-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-bold text-slate-900">
-                  Live GPS Tracking Unavailable for Chennai
+                  Live GPS Tracking Unavailable for {selectedCity.name}
                 </h2>
                 <button
                   type="button"
@@ -116,14 +135,17 @@ export function LiveTrackingPage() {
               <p className="mt-1 text-sm text-slate-600">
                 {routeLiveSummary?.reason ??
                   vehicleResp.reason ??
-                  'No verified official public GTFS-RT feed exists for Chennai MTC. ZTransit never simulates moving bus icons or labels static schedules as live.'}
+                  `No verified official public GTFS-RT feed is connected for ${selectedCity.name}. ZTransit never simulates moving bus icons or labels static schedules as live.`}
               </p>
               {health && (
                 <p className="mt-2 text-xs text-slate-500">
                   Backend capability flag:{' '}
                   <code>
-                    live_vehicle_tracking_chennai ={' '}
-                    {String(health.data.capabilities.live_vehicle_tracking_chennai)}
+                    live_vehicle_tracking[{selectedCityId}] ={' '}
+                    {String(
+                      health.data.capabilities.live_vehicle_tracking_by_city?.[selectedCityId] ??
+                        false,
+                    )}
                   </code>
                 </p>
               )}

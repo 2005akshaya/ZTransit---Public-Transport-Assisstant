@@ -3,6 +3,7 @@ import { ArrowUpDown, Clock, History, MapPin, Navigation, Search, Trash2 } from 
 import { Link, useNavigate } from 'react-router-dom';
 import type { StopSummary } from '@ztransit/shared';
 import { api } from '../api/client';
+import { useCity } from '../context/CityContext';
 import { LocationInput } from '../components/LocationInput';
 import { ProvenanceBadge } from '../components/ProvenanceBadge';
 import { EmptyState, ErrorBanner, LoadingSpinner } from '../components/StatusStates';
@@ -17,22 +18,33 @@ import {
 
 export function HomePage() {
   const navigate = useNavigate();
+  const { selectedCityId, selectedCity } = useCity();
   const [origin, setOrigin] = useState<LocationSelection>({ label: '' });
   const [destination, setDestination] = useState<LocationSelection>({ label: '' });
   const [validationError, setValidationError] = useState<string | null>(null);
-  const [recent, setRecent] = useState<RecentJourneySearch[]>(() => getRecentSearches());
+  const [recent, setRecent] = useState<RecentJourneySearch[]>(() =>
+    getRecentSearches(selectedCityId),
+  );
 
   const [nearbyStops, setNearbyStops] = useState<StopSummary[]>([]);
   const [nearbyLoading, setNearbyLoading] = useState(true);
   const [nearbyError, setNearbyError] = useState<string | null>(null);
-  const [nearbyCoordsLabel, setNearbyCoordsLabel] = useState('Chennai Central area');
+  const defaultHubLabel = selectedCity.hubs[0]?.hub_name ?? `${selectedCity.name} Center`;
+  const [nearbyCoordsLabel, setNearbyCoordsLabel] = useState(`${defaultHubLabel} area`);
 
   const loadNearby = async (lat: number, lon: number, label: string) => {
+    if (!selectedCity.is_active) {
+      setNearbyStops([]);
+      setNearbyLoading(false);
+      setNearbyError(null);
+      setNearbyCoordsLabel(label);
+      return;
+    }
     setNearbyLoading(true);
     setNearbyError(null);
     setNearbyCoordsLabel(label);
     try {
-      const res = await api.getNearbyStops(lat, lon, 650, 6);
+      const res = await api.getNearbyStops(lat, lon, 650, 6, selectedCityId);
       setNearbyStops(res.data);
     } catch (err) {
       setNearbyError(err instanceof Error ? err.message : 'Unable to load nearby stops.');
@@ -42,7 +54,14 @@ export function HomePage() {
   };
 
   useEffect(() => {
-    if (navigator.geolocation) {
+    setRecent(getRecentSearches(selectedCityId));
+    setOrigin({ label: '' });
+    setDestination({ label: '' });
+    const hubLat = selectedCity.hubs[0]?.hub_lat ?? selectedCity.center_lat;
+    const hubLon = selectedCity.hubs[0]?.hub_lon ?? selectedCity.center_lon;
+    const hubLabel = `near ${selectedCity.hubs[0]?.hub_name ?? selectedCity.name}`;
+
+    if (selectedCityId === 'chennai' && navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           void loadNearby(
@@ -52,14 +71,14 @@ export function HomePage() {
           );
         },
         () => {
-          void loadNearby(13.0827, 80.2707, 'near Chennai Central');
+          void loadNearby(hubLat, hubLon, hubLabel);
         },
         { timeout: 4000 },
       );
     } else {
-      void loadNearby(13.0827, 80.2707, 'near Chennai Central');
+      void loadNearby(hubLat, hubLon, hubLabel);
     }
-  }, []);
+  }, [selectedCityId, selectedCity.is_active]);
 
   const handleSwap = () => {
     setOrigin(destination);
@@ -90,8 +109,8 @@ export function HomePage() {
       return;
     }
     setValidationError(null);
-    saveRecentSearch(origin, destination);
-    setRecent(getRecentSearches());
+    saveRecentSearch(origin, destination, selectedCityId);
+    setRecent(getRecentSearches(selectedCityId));
     navigateToResults(origin, destination);
   };
 
@@ -101,13 +120,18 @@ export function HomePage() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-              Navigate Chennai Buses Reliably
+              Navigate {selectedCity.name} Transit Reliably
             </h1>
             <p className="mt-1 text-sm text-blue-100">
-              Verified MTC static routes, PostGIS nearby stops, and multi-transfer journey planning.
+              {selectedCity.is_active
+                ? `${selectedCity.route_count.toLocaleString()} verified static routes across ${selectedCity.operators.map((o) => o.operator_code ?? o.agency_id).join(', ') || selectedCity.name}, PostGIS nearby stops, and multi-transfer journey planning.`
+                : selectedCity.coverage_notes ?? 'City dataset onboarding pending.'}
             </p>
           </div>
-          <ProvenanceBadge provenance="scheduled" className="bg-white/95" />
+          <ProvenanceBadge
+            provenance={selectedCity.supports_live_tracking ? 'live' : 'scheduled'}
+            className="bg-white/95"
+          />
         </div>
 
         <form
@@ -181,7 +205,7 @@ export function HomePage() {
               <button
                 type="button"
                 onClick={() => {
-                  clearRecentSearches();
+                  clearRecentSearches(selectedCityId);
                   setRecent([]);
                 }}
                 className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-red-600"
@@ -195,7 +219,7 @@ export function HomePage() {
           {recent.length === 0 ? (
             <EmptyState
               title="No recent searches yet"
-              description="Your recent Chennai bus journeys will appear here for one-tap reuse."
+              description={`Your recent ${selectedCity.name} transit journeys will appear here for one-tap reuse.`}
             />
           ) : (
             <ul className="divide-y divide-slate-100">
@@ -236,11 +260,17 @@ export function HomePage() {
             </Link>
           </div>
 
-          {nearbyLoading && <LoadingSpinner label="Finding nearby Chennai stops..." />}
+          {nearbyLoading && <LoadingSpinner label={`Finding nearby ${selectedCity.name} stops...`} />}
           {nearbyError && (
             <ErrorBanner
               message={nearbyError}
-              onRetry={() => void loadNearby(13.0827, 80.2707, 'near Chennai Central')}
+              onRetry={() =>
+                void loadNearby(
+                  selectedCity.center_lat,
+                  selectedCity.center_lon,
+                  `near ${selectedCity.name}`,
+                )
+              }
             />
           )}
           {!nearbyLoading && !nearbyError && nearbyStops.length === 0 && (

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Bus, LocateFixed, MapPin, X } from 'lucide-react';
 import type { GeocodePlace } from '@ztransit/shared';
 import { api } from '../api/client';
+import { useCity } from '../context/CityContext';
 import type { LocationSelection } from '../utils/storage';
 
 interface Props {
@@ -21,6 +22,7 @@ export function LocationInput({
   onChange,
   allowCurrentLocation = false,
 }: Props) {
+  const { selectedCityId, selectedCity } = useCity();
   const [suggestions, setSuggestions] = useState<GeocodePlace[]>([]);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -48,7 +50,7 @@ export function LocationInput({
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
-        const res = await api.autocompleteLocations(q, 6);
+        const res = await api.autocompleteLocations(q, 6, selectedCityId);
         setSuggestions(res.data);
       } catch {
         setSuggestions([]);
@@ -58,7 +60,7 @@ export function LocationInput({
     }, 300);
 
     return () => clearTimeout(timer);
-  }, [value.label, value.lat, open]);
+  }, [value.label, value.lat, open, selectedCityId]);
 
   const handleUseCurrentLocation = () => {
     setGeoError(null);
@@ -73,7 +75,7 @@ export function LocationInput({
         const lon = Number(pos.coords.longitude.toFixed(5));
         let resolvedLabel = `Current Location (${lat}, ${lon})`;
         try {
-          const rev = await api.reverseGeocode(lat, lon);
+          const rev = await api.reverseGeocode(lat, lon, selectedCityId);
           resolvedLabel = rev.data.label.split(',').slice(0, 2).join(', ');
         } catch {
           // Keep coordinate label if reverse geocode fails
@@ -148,7 +150,9 @@ export function LocationInput({
           className="absolute z-30 mt-1 max-h-60 w-full overflow-auto rounded-xl border border-slate-200 bg-white py-1 shadow-lg"
         >
           {loading && suggestions.length === 0 && (
-            <li className="px-3.5 py-2 text-xs text-slate-500">Searching Chennai stops & places...</li>
+            <li className="px-3.5 py-2 text-xs text-slate-500">
+              Searching {selectedCity.name} stops & places...
+            </li>
           )}
           {suggestions.map((place, idx) => (
             <li key={`${place.label}-${idx}`}>

@@ -2,21 +2,21 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bus, Search, X } from 'lucide-react';
 import type { RouteDetail, RouteSummary, StopSummary } from '@ztransit/shared';
 import { api } from '../api/client';
+import { useCity } from '../context/CityContext';
 import { ProvenanceBadge } from '../components/ProvenanceBadge';
 import { ErrorBanner, LoadingSpinner } from '../components/StatusStates';
 import { TransitMap, type MapLine, type MapMarker } from '../components/TransitMap';
 
-const CHENNAI_HUBS = [
-  { name: 'Chennai Central', lat: 13.0827, lon: 80.2707 },
-  { name: 'T. Nagar', lat: 13.0386, lon: 80.2336 },
-  { name: 'Koyambedu (CMBT)', lat: 13.0694, lon: 80.2054 },
-  { name: 'Guindy', lat: 13.0087, lon: 80.2126 },
-  { name: 'Adyar', lat: 13.0065, lon: 80.2578 },
-  { name: 'Tambaram', lat: 12.9245, lon: 80.1151 },
-];
-
 export function MapPage() {
-  const [selectedHub, setSelectedHub] = useState(CHENNAI_HUBS[0]);
+  const { selectedCityId, selectedCity } = useCity();
+  const cityHubs = useMemo(
+    () =>
+      selectedCity.hubs.length > 0
+        ? selectedCity.hubs.map((h) => ({ name: h.hub_name, lat: h.hub_lat, lon: h.hub_lon }))
+        : [{ name: selectedCity.name, lat: selectedCity.center_lat, lon: selectedCity.center_lon }],
+    [selectedCity],
+  );
+  const [selectedHub, setSelectedHub] = useState(cityHubs[0]);
   const [nearbyStops, setNearbyStops] = useState<StopSummary[]>([]);
   const [routeQuery, setRouteQuery] = useState('');
   const [routeMatches, setRouteMatches] = useState<RouteSummary[]>([]);
@@ -30,7 +30,20 @@ export function MapPage() {
   const routeCacheRef = useRef<Map<string, RouteDetail>>(new Map());
 
   useEffect(() => {
-    const cached = hubCacheRef.current.get(selectedHub.name);
+    setActiveRoute(null);
+    setRouteMatches([]);
+    setSelectedHub(cityHubs[0]);
+  }, [selectedCityId, cityHubs]);
+
+  useEffect(() => {
+    if (!selectedCity.is_active) {
+      setNearbyStops([]);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+    const cacheKey = `${selectedCityId}:${selectedHub.name}`;
+    const cached = hubCacheRef.current.get(cacheKey);
     if (cached) {
       setNearbyStops(cached);
       setLoading(false);
@@ -40,21 +53,21 @@ export function MapPage() {
     setLoading(true);
     setError(null);
     api
-      .getNearbyStops(selectedHub.lat, selectedHub.lon, 900, 35)
+      .getNearbyStops(selectedHub.lat, selectedHub.lon, 900, 35, selectedCityId)
       .then((res) => {
-        hubCacheRef.current.set(selectedHub.name, res.data);
+        hubCacheRef.current.set(cacheKey, res.data);
         setNearbyStops(res.data);
         setLastVerifiedAt(res.meta.last_verified_at);
       })
       .catch((err) => setError(err instanceof Error ? err.message : 'Unable to load stops for map.'))
       .finally(() => setLoading(false));
-  }, [selectedHub]);
+  }, [selectedHub, selectedCityId, selectedCity.is_active]);
 
   const handleRouteSearch = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!routeQuery.trim()) return;
+    if (!routeQuery.trim() || !selectedCity.is_active) return;
     try {
-      const res = await api.searchRoutes(routeQuery.trim(), 6);
+      const res = await api.searchRoutes(routeQuery.trim(), 6, selectedCityId);
       setRouteMatches(res.data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Route search failed.');
@@ -63,14 +76,15 @@ export function MapPage() {
 
   const handleSelectRoute = async (routeId: string) => {
     setRouteMatches([]);
-    const cached = routeCacheRef.current.get(routeId);
+    const cacheKey = `${selectedCityId}:${routeId}`;
+    const cached = routeCacheRef.current.get(cacheKey);
     if (cached) {
       setActiveRoute(cached);
       return;
     }
     try {
-      const res = await api.getRouteDetail(routeId);
-      routeCacheRef.current.set(routeId, res.data);
+      const res = await api.getRouteDetail(routeId, selectedCityId);
+      routeCacheRef.current.set(cacheKey, res.data);
       setActiveRoute(res.data);
       setLastVerifiedAt(res.meta.last_verified_at);
     } catch (err) {
@@ -118,7 +132,7 @@ export function MapPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Chennai Transit Map</h1>
+          <h1 className="text-2xl font-bold text-slate-900">{selectedCity.name} Transit Map</h1>
           <p className="text-sm text-slate-600">
             GPU-rendered stop layers & route geometries over OpenFreeMap vector tiles.
           </p>
@@ -131,7 +145,7 @@ export function MapPage() {
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
         <div className="flex flex-wrap gap-1.5">
-          {CHENNAI_HUBS.map((hub) => (
+          {cityHubs.map((hub) => (
             <button
               key={hub.name}
               type="button"
