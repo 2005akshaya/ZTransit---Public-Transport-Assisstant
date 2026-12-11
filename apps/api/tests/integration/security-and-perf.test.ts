@@ -1,6 +1,6 @@
 import request from 'supertest';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import { createApp } from '../../src/app.js';
+import { createApp, parseTrustProxy } from '../../src/app.js';
 import * as poolMod from '../../src/db/pool.js';
 import { escapeLikePattern } from '../../src/common/sql.js';
 import { getHealthStatus, getReadinessStatus } from '../../src/modules/health/health.service.js';
@@ -91,6 +91,13 @@ describe('Phase 3P: Security, Validation, Caching, and Health Hardening', () => 
     const readyRes = await request(app).get('/api/health/ready');
     expect(readyRes.status).toBe(200);
     expect(readyRes.body.data.status).toBe('ready');
+
+    expect(app.get('trust proxy')).toBe(false);
+    expect(parseTrustProxy('false')).toBe(false);
+    expect(parseTrustProxy('0')).toBe(false);
+    expect(parseTrustProxy('1')).toBe(1);
+    expect(parseTrustProxy('loopback')).toBe('loopback');
+    expect(parseTrustProxy('10.0.0.1, 10.0.0.2')).toEqual(['10.0.0.1', '10.0.0.2']);
 
     const spy = vi.spyOn(poolMod, 'checkDbHealth').mockResolvedValueOnce({
       connected: false,

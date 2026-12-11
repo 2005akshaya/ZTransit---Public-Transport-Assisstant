@@ -21,6 +21,8 @@ const EnvSchema = z.object({
   PHOTON_BASE_URL: z.string().url().default('https://photon.komoot.io'),
   EXTERNAL_API_TIMEOUT_MS: z.coerce.number().int().min(500).max(30000).default(5000),
   EXTERNAL_API_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
+  // Explicit Express 'trust proxy' setting (false by default; set to 'loopback', hop count like '1', or proxy CIDR only behind a real reverse proxy)
+  TRUST_PROXY: z.string().trim().default('false'),
 });
 
 export type AppEnv = z.infer<typeof EnvSchema>;

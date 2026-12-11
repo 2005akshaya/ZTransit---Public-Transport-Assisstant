@@ -138,3 +138,44 @@ Read-only query against `ztransit` after all Phase 3P work:
 - `stop_times`: `1,360,443`
 - `route_patterns`: `3,934`
 - `calendars`: `4`
+
+---
+
+## 14. Final Verification and Outstanding Risk Closure
+
+### A. 60-Second Warmed-Up Repeat Load Benchmarks (10-Concurrency Investigation)
+To investigate why the initial 5-second post-fix run at 10 concurrency showed `46.3 RPS` (vs. `55.8 RPS` before), two independent **60-second-per-tier** runs were executed against `ztransit_phase3p_test` after a 5-pass warmup across all 6 endpoints (including RAPTOR snapshot hydration):
+
+| Tier | Run 1 RPS / Median / p95 / p99 | Run 2 RPS / Median / p95 / p99 | Errors / Timeouts |
+|---|---:|---:|---:|
+| 10 concurrent | **69.6** / 126.02 ms / 345.40 ms / 492.02 ms | **75.3** / 109.95 ms / 322.10 ms / 429.18 ms | 0 / 0 |
+| 25 concurrent | **76.4** / 291.03 ms / 726.60 ms / 864.52 ms | **78.0** / 283.39 ms / 748.23 ms / 1,005.94 ms | 0 / 0 |
+| 50 concurrent | **73.5** / 664.13 ms / 1,325.66 ms / 1,686.73 ms | **82.2** / 621.39 ms / 1,118.68 ms / 1,273.39 ms | 0 / 0 |
+
+**Conclusion**: The earlier `46.3 RPS` measurement was short-window (5s) V8/JIT warmup and OS scheduling variance. Under sustained 60s warmed-up load (4,187–4,545 requests at 10 concurrency), throughput improved from `55.8 RPS` to **69.6–75.3 RPS** (+25% to +35%) and median latency improved from `153.01 ms` to **109.95–126.02 ms** with zero errors or timeouts.
+
+### B. Express `trust proxy` Topology & Hardening
+- **Topology Inspection**: `docker-compose.yml` and `apps/api/Dockerfile` expose Node directly on port `3000` with no bundled reverse proxy.
+- **Risk Identified**: Unconditionally setting `app.set('trust proxy', 1)` when `NODE_ENV=production` allows direct callers to spoof `X-Forwarded-For` and bypass `express-rate-limit`.
+- **Correction**: Added explicit `TRUST_PROXY` env configuration in `apps/api/src/config/env.ts` (default `'false'`), parsed via `parseTrustProxy()` in `apps/api/src/app.ts`, and documented in `apps/api/.env.example`. Direct deployments ignore `X-Forwarded-For` by default; reverse-proxy deployments must explicitly set `TRUST_PROXY=loopback` or a hop count/CIDR.
+
+### C. Dependency Security Audit (`npm audit --omit=dev`)
+- **Status**: **Blocked by environment** (`403 Forbidden - POST https://registry.npmjs.org/-/npm/v1/security/advisories/bulk` — outbound advisory bulk POST disallowed by sandbox proxy policy).
+- **Disclosure**: No local vulnerability database is available offline; dependency vulnerability status remains **unverified** until `npm audit --omit=dev` runs in CI/CD.
+
+### D. API Security Coverage Review
+- **Verified & Tested**: Rate limiting (`standardRateLimiter` 120/min, `computeHeavyRateLimiter` 30/min; in-memory store), Zod input/bounds validation (`400 VALIDATION_ERROR`), `100kb` JSON body limit (`413 PAYLOAD_TOO_LARGE` / `400 INVALID_JSON`), CORS origin allowlist (`GET` only), Helmet security headers + `x-powered-by` disabled, parameterized SQL + `escapeLikePattern()`, error & `/api/health` + `/api/health/ready` sanitization, and explicit `TRUST_PROXY` default `false`.
+- **Unauthenticated Surface**: No authentication/authorization is implemented; all endpoints are public read-only transit lookups.
+- **Remaining Security Gaps**: In-memory rate-limit counters are per-process (would need a shared store such as Redis if horizontally scaled across multiple API instances).
+
+### E. Migration `005_performance_indexes.sql` Review
+- **Schema Safety & Idempotency**: Uses `CREATE INDEX IF NOT EXISTS idx_route_patterns_city_route_active ON route_patterns (city_id, route_id) WHERE trip_count > 0;` — safe and idempotent.
+- **Storage & Locking**: On `ztransit_phase3p_test`, `route_patterns` has `3,934` rows (`4,104 kB` table, `9,880 kB` total), and `idx_route_patterns_city_route_active` adds **`144 kB`**. Standard `CREATE INDEX` acquires a brief `SHARE` lock (blocks writes for a few milliseconds on 3,934 rows); for zero-write-blocking production rollout, run `CREATE INDEX CONCURRENTLY IF NOT EXISTS ...` outside a `BEGIN/COMMIT` block.
+- **Rollback**: `DROP INDEX IF EXISTS idx_route_patterns_city_route_active;`
+
+### F. Final Readiness Status
+**Status: 2. Ready with documented non-blocking risks**
+- **Non-blocking risks for Phase 3Q / pre-production**:
+  1. Run `npm audit --omit=dev` in a networked CI/CD environment before public deployment.
+  2. Apply `db/migrations/005_performance_indexes.sql` to production `ztransit` when deployment is authorized.
+  3. Set `TRUST_PROXY` appropriately if deploying behind a reverse proxy, and consider a shared rate-limit store if scaling beyond one Node instance.

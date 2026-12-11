@@ -17,13 +17,19 @@ import { geocodingRouter } from './modules/geocoding/geocoding.router.js';
 import { routingRouter } from './modules/routing/routing.router.js';
 import { trackingRouter } from './modules/tracking/tracking.router.js';
 
+export function parseTrustProxy(raw: string): boolean | number | string | string[] {
+  const val = raw.trim();
+  if (!val || val.toLowerCase() === 'false' || val === '0') return false;
+  if (/^\d+$/.test(val)) return Number(val);
+  if (val.includes(',')) return val.split(',').map((s) => s.trim()).filter(Boolean);
+  return val;
+}
+
 export function createApp() {
   const app = express();
 
   app.disable('x-powered-by');
-  if (env.NODE_ENV === 'production') {
-    app.set('trust proxy', 1);
-  }
+  app.set('trust proxy', parseTrustProxy(env.TRUST_PROXY));
   app.use(helmet());
   app.use(
     cors({
