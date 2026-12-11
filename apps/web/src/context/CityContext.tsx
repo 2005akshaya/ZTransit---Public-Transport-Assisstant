@@ -51,20 +51,30 @@ export const COVERAGE_BADGE_MAP: Record<
   CityCoverageStatus,
   { label: string; badgeClass: string; summary: string }
 > = {
-  fully_available: {
-    label: 'Fully available',
+  fully_supported: {
+    label: 'Fully supported',
     badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    summary: 'Schedules, routing, and verified live vehicle telemetry are active.',
+    summary: 'Complete schedules, routes, and verified live vehicle telemetry are active.',
   },
-  partially_available: {
-    label: 'Partially available',
-    badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
-    summary: 'Selected operators or corridors are available; additional feeds pending.',
+  route_data_available: {
+    label: 'Route data available',
+    badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
+    summary: 'Verified route corridors and stop sequences are available; full timetables pending.',
   },
   schedule_data_available: {
     label: 'Schedule data available',
     badgeClass: 'bg-brand-50 text-brand-700 border-brand-200',
     summary: 'Verified static routes, stops, timetables, and RAPTOR planning are active.',
+  },
+  partial_data_available: {
+    label: 'Partial data available',
+    badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
+    summary: 'Selected operators or corridors are available; additional feeds pending.',
+  },
+  live_tracking_available: {
+    label: 'Live tracking available',
+    badgeClass: 'bg-teal-50 text-teal-700 border-teal-200',
+    summary: 'Verified real-time GTFS-RT vehicle telemetry is active for one or more operators.',
   },
   integration_pending: {
     label: 'Integration pending',

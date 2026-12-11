@@ -59,7 +59,7 @@ export function CitiesPage() {
         <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
           City Coverage Legend
         </h2>
-        <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {(Object.keys(COVERAGE_BADGE_MAP) as CityCoverageStatus[]).map((status) => {
             const meta = COVERAGE_BADGE_MAP[status];
             return (
