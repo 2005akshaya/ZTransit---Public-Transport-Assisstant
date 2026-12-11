@@ -8,6 +8,7 @@ import { logger } from './common/logger.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { standardRateLimiter } from './middleware/rateLimit.js';
 import { healthRouter } from './modules/health/health.router.js';
+import { citiesRouter } from './modules/cities/cities.router.js';
 import { routesRouter } from './modules/routes/routes.router.js';
 import { stopsRouter } from './modules/stops/stops.router.js';
 import { journeyRouter } from './modules/journey/journey.router.js';
@@ -58,6 +59,7 @@ export function createApp() {
   app.use('/api', standardRateLimiter);
 
   app.use('/api/health', healthRouter);
+  app.use('/api/cities', citiesRouter);
   app.use('/api/routes', routesRouter);
   app.use('/api/stops', stopsRouter);
   app.use('/api/journeys', journeyRouter);

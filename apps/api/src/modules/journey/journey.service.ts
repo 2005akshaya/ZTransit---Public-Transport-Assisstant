@@ -1,8 +1,10 @@
 import type { JourneyItinerary, JourneySortOption } from '@ztransit/shared';
-import { NotFoundError } from '../../common/errors.js';
+import { NotFoundError, ValidationError } from '../../common/errors.js';
+import { getCityMetadata, type CityMetadata } from '../../common/responseMeta.js';
 import { searchLocations } from '../geocoding/geocoding.service.js';
 import { haversineMeters } from '../integrations/openrouteservice.adapter.js';
 import { computeWalkingRoute } from '../routing/routing.service.js';
+import { getVerifiedFaresForRoutes } from './journey.repository.js';
 import { getTimetableSnapshot } from './timetableStore.js';
 import { planJourneysWithRaptor, secsToGtfsTime } from './raptorEngine.js';
 
@@ -55,11 +57,34 @@ async function resolveEndpoint(
   return { lat: matches[0].lat, lon: matches[0].lon, label: matches[0].label };
 }
 
+function assertWithinCityBounds(
+  pt: { lat: number; lon: number; label: string },
+  cityMeta: CityMetadata,
+  role: 'Origin' | 'Destination',
+): void {
+  const margin = 0.25;
+  const inBounds =
+    pt.lat >= cityMeta.bbox_min_lat - margin &&
+    pt.lat <= cityMeta.bbox_max_lat + margin &&
+    pt.lon >= cityMeta.bbox_min_lon - margin &&
+    pt.lon <= cityMeta.bbox_max_lon + margin;
+
+  if (!inBounds) {
+    throw new ValidationError(
+      `${role} location '${pt.label}' is outside ${cityMeta.name} (${cityMeta.state_name}) service boundaries. Cross-city routing is disabled.`,
+    );
+  }
+}
+
 export async function searchJourneys(input: SearchJourneyInput): Promise<SearchJourneyResult> {
-  const [origin, destination] = await Promise.all([
+  const [cityMeta, origin, destination] = await Promise.all([
+    getCityMetadata(input.cityId),
     resolveEndpoint(input.cityId, input.originLat, input.originLon, input.originQuery, 'Origin'),
     resolveEndpoint(input.cityId, input.destLat, input.destLon, input.destQuery, 'Destination'),
   ]);
+
+  assertWithinCityBounds(origin, cityMeta, 'Origin');
+  assertWithinCityBounds(destination, cityMeta, 'Destination');
 
   const t0 = performance.now();
   const straightMeters = haversineMeters(origin.lat, origin.lon, destination.lat, destination.lon);
@@ -165,10 +190,39 @@ export async function searchJourneys(input: SearchJourneyInput): Promise<SearchJ
       itineraries: [],
       status: 'no_route_found',
       message:
-        'No feasible bus journey found within 900m access/egress stops, active service calendar, ' +
-        `and up to ${input.maxTransfers} transfer(s) for the requested time window.`,
+        `No feasible transit journey found in ${cityMeta.name} within 900m access/egress stops, ` +
+        `active service calendar, and up to ${input.maxTransfers} transfer(s) for the requested time window.`,
       compute_ms,
     };
+  }
+
+  // Attach verified fare data strictly from fare_attributes/fare_rules (never fabricated)
+  const routeIds = itineraries.flatMap((itin) =>
+    itin.legs.map((l) => l.route_id).filter((id): id is string => Boolean(id)),
+  );
+  const fareMap = await getVerifiedFaresForRoutes(cityMeta.city_id, routeIds);
+
+  for (const itin of itineraries) {
+    const transitRouteIds = itin.legs
+      .filter((l) => l.mode !== 'WALK' && l.route_id)
+      .map((l) => l.route_id as string);
+
+    if (transitRouteIds.length > 0 && transitRouteIds.every((rid) => fareMap.has(rid))) {
+      const total = transitRouteIds.reduce((sum, rid) => sum + (fareMap.get(rid)?.price ?? 0), 0);
+      const firstFare = fareMap.get(transitRouteIds[0])!;
+      itin.fare = {
+        available: true,
+        price: Number(total.toFixed(2)),
+        currency_type: firstFare.currency_type,
+        service_tier: firstFare.service_tier,
+        note: 'Verified operator fare',
+      };
+    } else {
+      itin.fare = {
+        available: false,
+        note: 'Verified fare data unavailable for this route/operator.',
+      };
+    }
   }
 
   return {

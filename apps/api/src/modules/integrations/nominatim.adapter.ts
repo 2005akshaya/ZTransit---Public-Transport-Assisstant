@@ -53,7 +53,7 @@ function enqueueRateLimited<T>(task: () => Promise<T>): Promise<T> {
 
 export async function searchNominatim(
   query: string,
-  cityContext = 'Chennai, Tamil Nadu, India',
+  cityContext = 'Tamil Nadu, India',
   limit = 5,
 ): Promise<GeocodePlace[]> {
   const norm = `${query.trim().toLowerCase()}|${cityContext.toLowerCase()}|${limit}`;
@@ -61,7 +61,11 @@ export async function searchNominatim(
   const cached = geocodeCache.get(cacheKey) as GeocodePlace[] | undefined;
   if (cached) return cached;
 
-  const fullQuery = query.toLowerCase().includes('chennai') ? query : `${query}, ${cityContext}`;
+  const primaryCityToken = cityContext.split(',')[0]?.trim().toLowerCase() ?? '';
+  const fullQuery =
+    primaryCityToken && query.toLowerCase().includes(primaryCityToken)
+      ? query
+      : `${query}, ${cityContext}`;
   const params = new URLSearchParams({
     q: fullQuery,
     format: 'jsonv2',

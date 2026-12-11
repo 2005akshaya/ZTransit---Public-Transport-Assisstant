@@ -271,3 +271,50 @@ export async function findOneTransferBusTrips(params: {
   );
   return res.rows;
 }
+
+export interface RouteFareMatch {
+  route_id: string;
+  price: number;
+  currency_type: string;
+  service_tier: string | null;
+}
+
+export async function getVerifiedFaresForRoutes(
+  cityId: string,
+  routeIds: string[],
+): Promise<Map<string, RouteFareMatch>> {
+  const uniqueIds = [...new Set(routeIds.filter(Boolean))];
+  const map = new Map<string, RouteFareMatch>();
+  if (uniqueIds.length === 0) return map;
+
+  const res = await dbQuery<{
+    route_id: string;
+    price: string;
+    currency_type: string;
+    service_tier: string | null;
+  }>(
+    `
+    SELECT DISTINCT ON (fr.route_id)
+      fr.route_id,
+      fa.price::text AS price,
+      fa.currency_type,
+      fa.service_tier
+    FROM fare_rules fr
+    JOIN fare_attributes fa
+      ON fa.city_id = fr.city_id AND fa.fare_id = fr.fare_id
+    WHERE fr.city_id = $1 AND fr.route_id = ANY($2::text[])
+    ORDER BY fr.route_id, fa.price ASC
+    `,
+    [cityId, uniqueIds],
+  );
+
+  for (const row of res.rows) {
+    map.set(row.route_id, {
+      route_id: row.route_id,
+      price: Number(row.price),
+      currency_type: row.currency_type,
+      service_tier: row.service_tier,
+    });
+  }
+  return map;
+}

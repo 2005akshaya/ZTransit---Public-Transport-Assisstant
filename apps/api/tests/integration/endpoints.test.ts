@@ -112,7 +112,23 @@ describe('ZTransit REST API Integration Tests (Live PostgreSQL + PostGIS + Chenn
     const first = busPlan.body.data.itineraries[0];
     expect(first.provenance).toBe('scheduled');
     expect(first.ranking.sort_by).toBe('fewest_transfers');
-    expect(first.legs.some((l: { mode: string }) => l.mode === 'BUS')).toBe(true);
+    expect(first.fare).toBeTruthy();
+    expect(first.fare.available).toBe(false);
+    const firstBusLeg = first.legs.find((l: { mode: string }) => l.mode === 'BUS');
+    expect(firstBusLeg).toBeTruthy();
+    expect(firstBusLeg.agency_name).toBeTruthy();
+
+    // Cross-city coordinates must be rejected (Madurai coords in Chennai search)
+    const crossCity = await request(app).get(
+      '/api/journeys/search?city=chennai&originLat=9.9252&originLon=78.1198&destLat=13.0418&destLon=80.2341',
+    );
+    expect(crossCity.status).toBe(400);
+
+    // Integration-pending city must not fabricate journeys
+    const pendingCity = await request(app).get(
+      '/api/journeys/search?city=coimbatore&originLat=11.0168&originLon=76.9558&destLat=11.0000&destLon=76.9700',
+    );
+    expect(pendingCity.status).toBe(404);
 
     // Arrival-time preference (arriveTime=09:30)
     const arrivePlan = await request(app).get(
@@ -164,5 +180,29 @@ describe('ZTransit REST API Integration Tests (Live PostgreSQL + PostGIS + Chenn
     expect(revRes.status).toBe(200);
     expect(revRes.body.data.provider).toBe('nominatim');
     expect(revRes.body.data.label).toContain('Chennai');
+  });
+
+  it('GET /api/cities exposes Tamil Nadu city config, hubs, operators, and isolates unknown cities', async () => {
+    const citiesRes = await request(app).get('/api/cities');
+    expect(citiesRes.status).toBe(200);
+    expect(citiesRes.body.meta.state_code).toBe('TN');
+    expect(Array.isArray(citiesRes.body.data)).toBe(true);
+    const chennai = citiesRes.body.data.find((c: { city_id: string }) => c.city_id === 'chennai');
+    expect(chennai).toBeTruthy();
+    expect(chennai.state_code).toBe('TN');
+    expect(chennai.hubs.length).toBeGreaterThanOrEqual(5);
+    expect(chennai.operators.length).toBeGreaterThanOrEqual(1);
+
+    const opsRes = await request(app).get('/api/cities/chennai/operators');
+    expect(opsRes.status).toBe(200);
+    expect(opsRes.body.data.length).toBeGreaterThanOrEqual(1);
+
+    // Unsupported or non-Tamil-Nadu city must return 404 and never leak Chennai data
+    const unknownRoutes = await request(app).get('/api/routes?city=mumbai&q=21G');
+    expect(unknownRoutes.status).toBe(404);
+    expect(unknownRoutes.body.error.code).toBe('NOT_FOUND');
+
+    const unknownCity = await request(app).get('/api/cities/bengaluru');
+    expect(unknownCity.status).toBe(404);
   });
 });

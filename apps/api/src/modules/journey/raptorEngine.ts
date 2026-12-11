@@ -1,4 +1,4 @@
-import type { JourneyItinerary, JourneyLeg, JourneySortOption } from '@ztransit/shared';
+import type { JourneyItinerary, JourneyLeg, JourneySortOption, TransportModeCode } from '@ztransit/shared';
 import { haversineMeters } from '../integrations/openrouteservice.adapter.js';
 
 export interface SnapshotStop {
@@ -19,12 +19,28 @@ export interface SnapshotTrip {
 export interface SnapshotPattern {
   pattern_id: string;
   route_id: string;
+  agency_id?: string;
+  agency_name?: string;
+  route_type?: number;
   route_short_name: string;
   route_long_name: string;
   direction_id: number;
   stop_ids: string[];
   /** Trips sorted ascending by departure_secs[0] */
   trips: SnapshotTrip[];
+}
+
+export function routeTypeToMode(routeType?: number): TransportModeCode {
+  switch (routeType) {
+    case 1:
+      return 'METRO';
+    case 2:
+      return 'RAIL';
+    case 4:
+      return 'FERRY';
+    default:
+      return 'BUS';
+  }
 }
 
 export interface SnapshotCalendar {
@@ -429,9 +445,12 @@ function reconstructItinerary(
       busLegsCount += 1;
 
       legs.push({
-        mode: 'BUS',
+        mode: routeTypeToMode(pattern.route_type),
         provenance: 'scheduled',
         duration_seconds: rideSecs,
+        ...(pattern.agency_id ? { agency_id: pattern.agency_id } : {}),
+        ...(pattern.agency_name ? { agency_name: pattern.agency_name } : {}),
+        ...(pattern.route_type !== undefined ? { route_type: pattern.route_type } : {}),
         route_id: pattern.route_id,
         route_short_name: pattern.route_short_name,
         route_long_name: pattern.route_long_name,

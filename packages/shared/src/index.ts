@@ -1,4 +1,60 @@
 export type ProvenanceType = 'scheduled' | 'estimated' | 'live' | 'unavailable';
+export type TransportModeCode = 'BUS' | 'METRO' | 'RAIL' | 'FERRY';
+export type CityCoverageStatus =
+  | 'fully_available'
+  | 'partially_available'
+  | 'schedule_data_available'
+  | 'integration_pending'
+  | 'not_yet_supported';
+
+export interface CityHubDto {
+  hub_id: string;
+  hub_name: string;
+  hub_lat: number;
+  hub_lon: number;
+  hub_type: string;
+}
+
+export interface CityConfigDto {
+  city_id: string;
+  name: string;
+  district_name: string;
+  state_code: string;
+  state_name: string;
+  city_type: string;
+  timezone: string;
+  center_lat: number;
+  center_lon: number;
+  bbox: {
+    min_lat: number;
+    min_lon: number;
+    max_lat: number;
+    max_lon: number;
+  };
+  is_active: boolean;
+  coverage_status: CityCoverageStatus;
+  coverage_notes: string | null;
+  supports_live_tracking: boolean;
+  attribution_text: string;
+  dataset_version: string | null;
+  last_verified_at: string | null;
+  route_count: number;
+  stop_count: number;
+  hubs: CityHubDto[];
+  operators: AgencyDto[];
+}
+
+export interface FareInfoDto {
+  fare_id: string;
+  agency_id: string | null;
+  price: number;
+  currency_type: string;
+  payment_method: number;
+  transfers: number | null;
+  transfer_duration: number | null;
+  service_tier: string | null;
+  notes: string | null;
+}
 
 export interface ApiMeta {
   request_id: string;
@@ -27,6 +83,10 @@ export interface AgencyDto {
   agency_url: string | null;
   agency_timezone: string;
   supports_live_tracking: boolean;
+  operator_code?: string | null;
+  primary_mode_id?: number;
+  mode_code?: TransportModeCode;
+  provider_adapter?: string;
 }
 
 export interface StopSummary {
@@ -118,7 +178,7 @@ export interface TripScheduleDto {
 export type JourneySortOption = 'fastest' | 'fewest_transfers' | 'least_walking';
 
 export interface JourneyLeg {
-  mode: 'WALK' | 'BUS';
+  mode: 'WALK' | TransportModeCode;
   provenance: ProvenanceType;
   duration_seconds: number;
   distance_meters?: number;
@@ -127,6 +187,9 @@ export interface JourneyLeg {
     type: 'LineString';
     coordinates: Array<[number, number]>;
   };
+  agency_id?: string;
+  agency_name?: string;
+  route_type?: number;
   route_id?: string;
   route_short_name?: string;
   route_long_name?: string;
@@ -149,6 +212,14 @@ export interface JourneyLeg {
   intermediate_stops_count?: number;
 }
 
+export interface ItineraryFareInfo {
+  available: boolean;
+  price?: number;
+  currency_type?: string;
+  service_tier?: string | null;
+  note: string;
+}
+
 export interface JourneyItinerary {
   id: string;
   total_duration_seconds: number;
@@ -159,6 +230,7 @@ export interface JourneyItinerary {
   departure_time: string;
   arrival_time: string;
   provenance: ProvenanceType;
+  fare?: ItineraryFareInfo;
   ranking: {
     sort_by: JourneySortOption;
     rank: number;

@@ -77,6 +77,9 @@ async function loadSnapshotFromPostgres(cityId: string): Promise<TimetableSnapsh
     const patternsRes = await client.query<{
       pattern_id: string;
       route_id: string;
+      agency_id: string;
+      agency_name: string;
+      route_type: number;
       route_short_name: string;
       route_long_name: string;
       direction_id: number;
@@ -84,10 +87,12 @@ async function loadSnapshotFromPostgres(cityId: string): Promise<TimetableSnapsh
     }>(
       `
       SELECT
-        rp.pattern_id, rp.route_id, r.route_short_name, r.route_long_name,
+        rp.pattern_id, rp.route_id, r.agency_id, a.agency_name, r.route_type,
+        r.route_short_name, r.route_long_name,
         rp.direction_id, rp.ordered_stop_ids
       FROM route_patterns rp
       JOIN routes r ON r.city_id = rp.city_id AND r.route_id = rp.route_id
+      JOIN agencies a ON a.city_id = r.city_id AND a.agency_id = r.agency_id
       WHERE rp.city_id = $1
       `,
       [cityId],
@@ -150,6 +155,9 @@ async function loadSnapshotFromPostgres(cityId: string): Promise<TimetableSnapsh
       patterns.push({
         pattern_id: p.pattern_id,
         route_id: p.route_id,
+        agency_id: p.agency_id,
+        agency_name: p.agency_name,
+        route_type: p.route_type,
         route_short_name: p.route_short_name,
         route_long_name: p.route_long_name,
         direction_id: p.direction_id,

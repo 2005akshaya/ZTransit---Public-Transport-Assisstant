@@ -55,7 +55,7 @@ export async function searchLocations(params: {
       try {
         externalPlaces = await searchNominatim(
           params.query,
-          `${cityMeta.name}, India`,
+          `${cityMeta.name}, ${cityMeta.state_name}, India`,
           params.limit,
         );
       } catch (nomErr) {
@@ -70,7 +70,7 @@ export async function searchLocations(params: {
     try {
       externalPlaces = await searchNominatim(
         params.query,
-        `${cityMeta.name}, India`,
+        `${cityMeta.name}, ${cityMeta.state_name}, India`,
         params.limit,
       );
     } catch (err) {
@@ -82,11 +82,22 @@ export async function searchLocations(params: {
     }
   }
 
-  if (externalPlaces.length === 0 && localPlaces.length > 0) {
+  // Keep external results bounded to the requested Tamil Nadu city's bbox (with ~0.15 deg margin)
+  const boundedExternal = externalPlaces.filter(
+    (p) =>
+      p.lat >= cityMeta.bbox_min_lat - 0.15 &&
+      p.lat <= cityMeta.bbox_max_lat + 0.15 &&
+      p.lon >= cityMeta.bbox_min_lon - 0.15 &&
+      p.lon <= cityMeta.bbox_max_lon + 0.15,
+  );
+
+  const finalExternal = boundedExternal.length > 0 ? boundedExternal : externalPlaces;
+
+  if (finalExternal.length === 0 && localPlaces.length > 0) {
     return localPlaces;
   }
 
-  return [...localPlaces, ...externalPlaces].slice(0, params.limit * 2);
+  return [...localPlaces, ...finalExternal].slice(0, params.limit * 2);
 }
 
 export async function reverseGeocodeLocation(lat: number, lon: number): Promise<GeocodePlace> {

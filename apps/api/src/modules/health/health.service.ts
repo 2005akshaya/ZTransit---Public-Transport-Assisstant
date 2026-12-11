@@ -4,22 +4,30 @@ import { env } from '../../config/env.js';
 export async function getHealthStatus() {
   const db = await checkDbHealth();
   let stats: { routes: number; stops: number; trips: number; active_cities: number } | null = null;
+  let liveTrackingByCity: Record<string, boolean> = {};
 
   if (db.connected) {
     try {
-      const res = await dbQuery<{
-        routes: string;
-        stops: string;
-        trips: string;
-        active_cities: string;
-      }>(`
-        SELECT
-          (SELECT COUNT(*)::text FROM routes) AS routes,
-          (SELECT COUNT(*)::text FROM stops) AS stops,
-          (SELECT COUNT(*)::text FROM trips) AS trips,
-          (SELECT COUNT(*)::text FROM cities WHERE is_active = TRUE) AS active_cities
-      `);
-      const row = res.rows[0];
+      const [countsRes, citiesRes] = await Promise.all([
+        dbQuery<{
+          routes: string;
+          stops: string;
+          trips: string;
+          active_cities: string;
+        }>(`
+          SELECT
+            (SELECT COUNT(*)::text FROM routes) AS routes,
+            (SELECT COUNT(*)::text FROM stops) AS stops,
+            (SELECT COUNT(*)::text FROM trips) AS trips,
+            (SELECT COUNT(*)::text FROM cities WHERE is_active = TRUE AND state_code = 'TN') AS active_cities
+        `),
+        dbQuery<{ city_id: string; supports_live_tracking: boolean }>(`
+          SELECT city_id, supports_live_tracking
+          FROM cities
+          WHERE is_active = TRUE AND state_code = 'TN'
+        `),
+      ]);
+      const row = countsRes.rows[0];
       if (row) {
         stats = {
           routes: Number(row.routes),
@@ -28,6 +36,9 @@ export async function getHealthStatus() {
           active_cities: Number(row.active_cities),
         };
       }
+      liveTrackingByCity = Object.fromEntries(
+        citiesRes.rows.map((c) => [c.city_id, c.supports_live_tracking]),
+      );
     } catch {
       stats = null;
     }
@@ -35,6 +46,7 @@ export async function getHealthStatus() {
 
   return {
     status: db.connected ? 'ok' : 'degraded',
+    scope: 'Tamil Nadu, India',
     uptime_seconds: Math.round(process.uptime()),
     timestamp: new Date().toISOString(),
     database: {
@@ -47,7 +59,8 @@ export async function getHealthStatus() {
       ors_configured: Boolean(env.ORS_API_KEY),
       nominatim_url: env.NOMINATIM_BASE_URL,
       photon_url: env.PHOTON_BASE_URL,
-      live_vehicle_tracking_chennai: false,
+      live_vehicle_tracking_by_city: liveTrackingByCity,
+      live_vehicle_tracking_chennai: Boolean(liveTrackingByCity.chennai),
     },
   };
 }

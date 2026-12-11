@@ -1,9 +1,12 @@
 import type { ApiMeta } from '@ztransit/shared';
+import { NotFoundError } from './errors.js';
 import { dbQuery } from '../db/pool.js';
 
 export interface CityMetadata {
   city_id: string;
   name: string;
+  state_code: string;
+  state_name: string;
   timezone: string;
   center_lat: number;
   center_lon: number;
@@ -19,8 +22,17 @@ export interface CityMetadata {
 
 const CITY_META_CACHE = new Map<string, { data: CityMetadata; expiresAt: number }>();
 
+export function clearCityMetadataCache(cityId?: string): void {
+  if (cityId) {
+    CITY_META_CACHE.delete(cityId);
+  } else {
+    CITY_META_CACHE.clear();
+  }
+}
+
 export async function getCityMetadata(cityId = 'chennai'): Promise<CityMetadata> {
-  const cached = CITY_META_CACHE.get(cityId);
+  const normalizedCityId = cityId.trim().toLowerCase();
+  const cached = CITY_META_CACHE.get(normalizedCityId);
   if (cached && cached.expiresAt > Date.now()) {
     return cached.data;
   }
@@ -28,6 +40,8 @@ export async function getCityMetadata(cityId = 'chennai'): Promise<CityMetadata>
   const res = await dbQuery<{
     city_id: string;
     name: string;
+    state_code: string;
+    state_name: string;
     timezone: string;
     center_lat: number;
     center_lon: number;
@@ -42,7 +56,7 @@ export async function getCityMetadata(cityId = 'chennai'): Promise<CityMetadata>
   }>(
     `
     SELECT
-      c.city_id, c.name, c.timezone,
+      c.city_id, c.name, c.state_code, c.state_name, c.timezone,
       c.center_lat, c.center_lon,
       c.bbox_min_lat, c.bbox_min_lon, c.bbox_max_lat, c.bbox_max_lon,
       c.supports_live_tracking, c.attribution_text,
@@ -56,35 +70,21 @@ export async function getCityMetadata(cityId = 'chennai'): Promise<CityMetadata>
       ORDER BY imported_at DESC
       LIMIT 1
     ) di ON TRUE
-    WHERE c.city_id = $1 AND c.is_active = TRUE
+    WHERE c.city_id = $1 AND c.state_code = 'TN' AND c.is_active = TRUE
     `,
-    [cityId],
+    [normalizedCityId],
   );
 
   const row = res.rows[0];
   if (!row) {
-    return {
-      city_id: cityId,
-      name: cityId,
-      timezone: 'Asia/Kolkata',
-      center_lat: 13.0827,
-      center_lon: 80.2707,
-      bbox_min_lat: 12.5,
-      bbox_min_lon: 79.7,
-      bbox_max_lat: 13.6,
-      bbox_max_lon: 80.45,
-      supports_live_tracking: false,
-      attribution_text: 'Map data © OpenStreetMap contributors (ODbL).',
-      dataset_version: null,
-      last_verified_at: null,
-    };
+    throw new NotFoundError(`City '${cityId}' is not an active Tamil Nadu transit city.`);
   }
 
   const meta: CityMetadata = {
     ...row,
     last_verified_at: row.last_verified_at ? row.last_verified_at.toISOString() : null,
   };
-  CITY_META_CACHE.set(cityId, { data: meta, expiresAt: Date.now() + 60_000 });
+  CITY_META_CACHE.set(normalizedCityId, { data: meta, expiresAt: Date.now() + 60_000 });
   return meta;
 }
 

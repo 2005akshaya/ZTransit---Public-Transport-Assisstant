@@ -1,10 +1,8 @@
 import type { VehicleLocationResponse } from '@ztransit/shared';
 import { dbQuery } from '../../db/pool.js';
 import { getCityMetadata } from '../../common/responseMeta.js';
-import {
-  fetchGtfsRtVehiclesFromFeed,
-  type ParsedLiveVehicle,
-} from '../integrations/gtfsRt.adapter.js';
+import type { ParsedLiveVehicle } from '../integrations/gtfsRt.adapter.js';
+import { getOperatorProviderAdapter } from '../integrations/operators/operatorAdapter.js';
 
 export async function getLiveVehiclesForRoute(
   cityId: string,
@@ -26,14 +24,14 @@ export async function getLiveVehiclesForRoute(
     return {
       statusCode: 200,
       payload: {
-        city_id: cityId,
+        city_id: cityMeta.city_id,
         route_id: routeId ?? null,
         live_available: false,
         provenance: 'unavailable',
         refresh_interval_seconds: null,
         reason:
-          `Live vehicle tracking is unavailable for '${cityId}'. ` +
-          'No verified official GTFS-RT feed exists for Chennai MTC.',
+          `Live vehicle tracking is unavailable for '${cityMeta.name}' (${cityMeta.city_id}). ` +
+          'No verified official GTFS-RT or live telemetry feed is connected for its operators.',
         vehicles: [],
       },
     };
@@ -41,32 +39,55 @@ export async function getLiveVehiclesForRoute(
 
   const agencyRes = await dbQuery<{
     agency_id: string;
+    agency_name: string;
+    operator_code: string | null;
+    provider_adapter: string;
+    supports_live_tracking: boolean;
     gtfs_rt_vehicle_url: string | null;
+    operator_config: Record<string, unknown> | null;
   }>(
     `
-    SELECT agency_id, gtfs_rt_vehicle_url
+    SELECT
+      agency_id, agency_name, operator_code, provider_adapter,
+      supports_live_tracking, gtfs_rt_vehicle_url, operator_config
     FROM agencies
-    WHERE city_id = $1 AND supports_live_tracking = TRUE AND gtfs_rt_vehicle_url IS NOT NULL
+    WHERE city_id = $1 AND supports_live_tracking = TRUE
     `,
-    [cityId],
+    [cityMeta.city_id],
   );
 
   const allVehicles: ParsedLiveVehicle[] = [];
+  let anyAdapterLive = false;
+
   for (const row of agencyRes.rows) {
-    if (row.gtfs_rt_vehicle_url) {
-      const feedVehicles = await fetchGtfsRtVehiclesFromFeed(row.gtfs_rt_vehicle_url, routeId);
-      allVehicles.push(...feedVehicles);
+    const adapter = getOperatorProviderAdapter(row.provider_adapter);
+    const result = await adapter.fetchLiveVehicles(
+      {
+        cityId: cityMeta.city_id,
+        agencyId: row.agency_id,
+        agencyName: row.agency_name,
+        operatorCode: row.operator_code,
+        providerAdapter: row.provider_adapter,
+        supportsLiveTracking: row.supports_live_tracking,
+        gtfsRtVehicleUrl: row.gtfs_rt_vehicle_url,
+        operatorConfig: row.operator_config ?? {},
+      },
+      routeId,
+    );
+    if (result.liveAvailable) {
+      anyAdapterLive = true;
     }
+    allVehicles.push(...result.vehicles);
   }
 
   return {
     statusCode: 200,
     payload: {
-      city_id: cityId,
+      city_id: cityMeta.city_id,
       route_id: routeId ?? null,
-      live_available: true,
+      live_available: anyAdapterLive,
       provenance: allVehicles.some((v) => v.freshness === 'live') ? 'live' : 'unavailable',
-      refresh_interval_seconds: 15,
+      refresh_interval_seconds: anyAdapterLive ? 15 : null,
       vehicles: allVehicles,
     },
   };
