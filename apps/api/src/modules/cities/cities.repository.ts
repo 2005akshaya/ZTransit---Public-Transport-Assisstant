@@ -89,7 +89,17 @@ function mapCityRow(
   };
 }
 
-export async function listActiveCitiesInDb(): Promise<CityConfigDto[]> {
+export async function listTamilNaduCitiesInDb(params?: {
+  query?: string;
+  activeOnly?: boolean;
+  limit?: number;
+  offset?: number;
+}): Promise<{ total: number; cities: CityConfigDto[] }> {
+  const q = params?.query?.trim().toLowerCase() ?? '';
+  const activeOnly = params?.activeOnly ?? false;
+  const limit = params?.limit ?? 50;
+  const offset = params?.offset ?? 0;
+
   const [citiesRes, hubsRes, agenciesRes] = await Promise.all([
     dbQuery<CityRow>(`
       SELECT
@@ -160,15 +170,31 @@ export async function listActiveCitiesInDb(): Promise<CityConfigDto[]> {
     agenciesByCity.set(a.city_id, arr);
   }
 
-  return citiesRes.rows.map((row) => mapCityRow(row, hubsByCity, agenciesByCity));
+  const allCities = citiesRes.rows.map((row) => mapCityRow(row, hubsByCity, agenciesByCity));
+  const filtered = allCities.filter((c) => {
+    if (activeOnly && !c.is_active) return false;
+    if (!q) return true;
+    return (
+      c.city_id.toLowerCase().includes(q) ||
+      c.name.toLowerCase().includes(q) ||
+      c.district_name.toLowerCase().includes(q)
+    );
+  });
+
+  return {
+    total: filtered.length,
+    cities: filtered.slice(offset, offset + limit),
+  };
 }
 
 export async function getCityConfigInDb(cityId: string): Promise<CityConfigDto | null> {
-  const cities = await listActiveCitiesInDb();
-  return cities.find((c) => c.city_id === cityId && c.is_active) ?? null;
+  const normalized = cityId.trim().toLowerCase();
+  const { cities } = await listTamilNaduCitiesInDb();
+  return cities.find((c) => c.city_id === normalized) ?? null;
 }
 
 export async function listCityOperatorsInDb(cityId: string): Promise<AgencyDto[]> {
+  const normalized = cityId.trim().toLowerCase();
   const res = await dbQuery<Omit<AgencyRow, 'city_id'>>(
     `
     SELECT
@@ -178,10 +204,10 @@ export async function listCityOperatorsInDb(cityId: string): Promise<AgencyDto[]
     FROM agencies a
     JOIN transport_modes tm ON tm.mode_id = a.primary_mode_id
     JOIN cities c ON c.city_id = a.city_id
-    WHERE a.city_id = $1 AND c.is_active = TRUE AND c.state_code = 'TN'
+    WHERE a.city_id = $1 AND c.state_code = 'TN'
     ORDER BY a.agency_name ASC
     `,
-    [cityId],
+    [normalized],
   );
   return res.rows;
 }

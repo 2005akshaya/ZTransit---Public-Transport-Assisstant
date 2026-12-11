@@ -170,16 +170,14 @@ describe('ZTransit REST API Integration Tests (Live PostgreSQL + PostGIS + Chenn
     expect(res.body.data.provenance).toBe('unavailable');
   });
 
-  it('GET /api/geocoding/search & /reverse integrate genuine Nominatim/Photon APIs', async () => {
-    const searchRes = await request(app).get('/api/geocoding/search?q=Adyar&limit=3');
+  it('GET /api/geocoding/search resolves verified local stops offline without external network', async () => {
+    const searchRes = await request(app).get('/api/geocoding/search?city=chennai&q=Adyar&limit=3');
     expect(searchRes.status).toBe(200);
     expect(Array.isArray(searchRes.body.data)).toBe(true);
     expect(searchRes.body.data.length).toBeGreaterThan(0);
-
-    const revRes = await request(app).get('/api/geocoding/reverse?lat=13.0418&lon=80.2341');
-    expect(revRes.status).toBe(200);
-    expect(revRes.body.data.provider).toBe('nominatim');
-    expect(revRes.body.data.label).toContain('Chennai');
+    expect(searchRes.body.data.some((p: { provider: string }) => p.provider === 'local_stop')).toBe(
+      true,
+    );
   });
 
   it('GET /api/cities exposes Tamil Nadu city config, hubs, operators, and isolates unknown cities', async () => {

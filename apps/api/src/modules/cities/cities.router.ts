@@ -1,16 +1,17 @@
 import { Router } from 'express';
 import { asyncHandler } from '../../common/asyncHandler.js';
-import { validateParams } from '../../middleware/validate.js';
+import { validateParams, validateQuery } from '../../middleware/validate.js';
 import {
   CityIdParamsSchema,
   getCityByIdHandler,
   listCitiesHandler,
+  ListCitiesQuerySchema,
   listCityOperatorsHandler,
 } from './cities.controller.js';
 
 export const citiesRouter = Router();
 
-citiesRouter.get('/', asyncHandler(listCitiesHandler));
+citiesRouter.get('/', validateQuery(ListCitiesQuerySchema), asyncHandler(listCitiesHandler));
 citiesRouter.get('/:cityId', validateParams(CityIdParamsSchema), asyncHandler(getCityByIdHandler));
 citiesRouter.get(
   '/:cityId/operators',

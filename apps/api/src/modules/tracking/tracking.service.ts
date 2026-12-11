@@ -1,5 +1,6 @@
 import type { VehicleLocationResponse } from '@ztransit/shared';
 import { dbQuery } from '../../db/pool.js';
+import { logger } from '../../common/logger.js';
 import { getCityMetadata } from '../../common/responseMeta.js';
 import type { ParsedLiveVehicle } from '../integrations/gtfsRt.adapter.js';
 import { getOperatorProviderAdapter } from '../integrations/operators/operatorAdapter.js';
@@ -61,23 +62,35 @@ export async function getLiveVehiclesForRoute(
 
   for (const row of agencyRes.rows) {
     const adapter = getOperatorProviderAdapter(row.provider_adapter);
-    const result = await adapter.fetchLiveVehicles(
-      {
-        cityId: cityMeta.city_id,
-        agencyId: row.agency_id,
-        agencyName: row.agency_name,
-        operatorCode: row.operator_code,
-        providerAdapter: row.provider_adapter,
-        supportsLiveTracking: row.supports_live_tracking,
-        gtfsRtVehicleUrl: row.gtfs_rt_vehicle_url,
-        operatorConfig: row.operator_config ?? {},
-      },
-      routeId,
-    );
-    if (result.liveAvailable) {
-      anyAdapterLive = true;
+    try {
+      const result = await adapter.fetchLiveVehicles(
+        {
+          cityId: cityMeta.city_id,
+          agencyId: row.agency_id,
+          agencyName: row.agency_name,
+          operatorCode: row.operator_code,
+          providerAdapter: row.provider_adapter,
+          supportsLiveTracking: row.supports_live_tracking,
+          gtfsRtVehicleUrl: row.gtfs_rt_vehicle_url,
+          operatorConfig: row.operator_config ?? {},
+        },
+        routeId,
+      );
+      if (result.liveAvailable) {
+        anyAdapterLive = true;
+      }
+      allVehicles.push(...result.vehicles);
+    } catch (err) {
+      logger.warn(
+        {
+          cityId: cityMeta.city_id,
+          agencyId: row.agency_id,
+          adapter: adapter.adapterKey,
+          err: err instanceof Error ? err.message : String(err),
+        },
+        'Operator live-vehicle provider failed; isolating failure from other operators/cities',
+      );
     }
-    allVehicles.push(...result.vehicles);
   }
 
   return {

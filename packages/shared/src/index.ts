@@ -1,9 +1,11 @@
 export type ProvenanceType = 'scheduled' | 'estimated' | 'live' | 'unavailable';
 export type TransportModeCode = 'BUS' | 'METRO' | 'RAIL' | 'FERRY';
 export type CityCoverageStatus =
-  | 'fully_available'
-  | 'partially_available'
+  | 'fully_supported'
+  | 'route_data_available'
   | 'schedule_data_available'
+  | 'partial_data_available'
+  | 'live_tracking_available'
   | 'integration_pending'
   | 'not_yet_supported';
 

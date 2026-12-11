@@ -1,4 +1,6 @@
+import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createApp } from '../../src/app.js';
 import { clearAllCaches } from '../../src/common/cache.js';
 import { UpstreamError, UpstreamTimeoutError } from '../../src/common/errors.js';
 import { fetchJsonWithRetry } from '../../src/common/httpClient.js';
@@ -134,5 +136,61 @@ describe('External API Integration Edge-Case Tests', () => {
     });
     expect(fetchMock).toHaveBeenCalledTimes(4);
     expect(places.some((p) => p.provider === 'nominatim')).toBe(true);
+  });
+
+  it('caches Nominatim reverse geocoding responses and handles upstream failures cleanly', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          place_id: 42,
+          lat: '13.0418',
+          lon: '80.2341',
+          display_name: 'T. Nagar, Chennai, Tamil Nadu, India',
+          address: { suburb: 'T. Nagar', city: 'Chennai', state: 'Tamil Nadu' },
+        }),
+        { status: 200 },
+      ),
+    );
+
+    const first = await reverseNominatim(13.0418, 80.2341);
+    const second = await reverseNominatim(13.0418, 80.2341);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(first.provider).toBe('nominatim');
+    expect(first.label).toContain('Chennai');
+    expect(second.lat).toBeCloseTo(13.0418, 4);
+  });
+
+  it('handles Nominatim service failure (503) and timeout on /api/geocoding/reverse without leaking secrets', async () => {
+    const app = createApp();
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response('service unavailable', { status: 503 }),
+    );
+
+    const res = await request(app).get('/api/geocoding/reverse?city=chennai&lat=13.0418&lon=80.2341');
+    expect(res.status).toBe(502);
+    expect(res.body.error.code).toBe('UPSTREAM_ERROR');
+    expect(JSON.stringify(res.body)).not.toMatch(/ORS_API_KEY|ztransit_dev_password/i);
+  });
+
+  it('enforces Nominatim 1 req/sec rate limiting across uncached consecutive requests', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      new Response(
+        JSON.stringify([
+          {
+            place_id: 7,
+            lat: '13.0827',
+            lon: '80.2707',
+            display_name: 'Chennai Central, Tamil Nadu, India',
+          },
+        ]),
+        { status: 200 },
+      ),
+    );
+
+    const t0 = Date.now();
+    await searchNominatim('RateLimitProbeA', 'Chennai, Tamil Nadu, India', 1);
+    await searchNominatim('RateLimitProbeB', 'Chennai, Tamil Nadu, India', 1);
+    const elapsedMs = Date.now() - t0;
+    expect(elapsedMs).toBeGreaterThanOrEqual(950);
   });
 });
