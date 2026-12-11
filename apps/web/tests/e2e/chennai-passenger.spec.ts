@@ -315,6 +315,7 @@ test.describe('Journey planning (real RAPTOR via real API)', () => {
   test('9. Desktop journey: form validation, results match API', async ({ page, request }, testInfo) => {
     const audit = await attachAuditors(page, testInfo);
     const r = await planJourney(page, request, '10-desktop');
+    await expect(page.getByText(/Walk 0 m/i)).toHaveCount(0);
     await shot(page, '10-journey-results-desktop.png');
     testInfo.annotations.push({ type: 'journey', description: `${r.originName} -> ${r.destName}: ${r.count} itineraries` });
     expectClean(audit);
@@ -343,6 +344,7 @@ test.describe('Mobile journey + map (390x844)', () => {
     await page.getByRole('button', { name: 'Find Bus Journeys' }).click();
     await expect(page.getByRole('heading', { name: 'Journey Results' })).toBeVisible({ timeout: 25_000 });
     await expect(page.getByRole('status')).toHaveCount(0, { timeout: 25_000 }); // loading spinner gone
+    await expect(page.getByText(/Walk 0 m/i)).toHaveCount(0);
     await assertNoHorizontalOverflow(page, 'mobile /results');
     await assertFixedMobileNavAtBottom(page, 'mobile /results');
     await shot(page, '12-mobile-journey-results.png');

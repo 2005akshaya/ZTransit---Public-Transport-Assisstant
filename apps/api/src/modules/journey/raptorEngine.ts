@@ -167,7 +167,8 @@ export function findNearbySnapshotStops(
   candidates.sort((a, b) => a.straight - b.straight);
   return candidates.slice(0, limit).map((c) => {
     const walk_meters = Math.round(c.straight * WALK_DETOUR_FACTOR);
-    const walk_seconds = Math.max(30, Math.round(walk_meters / WALK_SPEED_MPS));
+    const walk_seconds =
+      walk_meters === 0 ? 0 : Math.max(30, Math.round(walk_meters / WALK_SPEED_MPS));
     return { stop: c.stop, walk_meters, walk_seconds };
   });
 }
@@ -403,11 +404,10 @@ function reconstructItinerary(
   let totalBusSecs = 0;
   let busLegsCount = 0;
 
-  // Access walk leg
+  // Access walk leg (omit when origin coincides with boarding stop: walk_meters === 0)
   const access = chain[0];
   const accessWalkM = access.walk_meters ?? 0;
-  const accessWalkS = access.walk_seconds ?? 30;
-  totalWalkMeters += accessWalkM;
+  const accessWalkS = accessWalkM === 0 ? 0 : (access.walk_seconds ?? 30);
   const firstStopId =
     chain[1]?.mode === 'BUS' && chain[1].pattern_idx !== undefined && chain[1].board_pos !== undefined
       ? snapshot.patterns[chain[1].pattern_idx].stop_ids[chain[1].board_pos]
@@ -415,13 +415,16 @@ function reconstructItinerary(
   const firstStop = snapshot.stops_by_id.get(firstStopId);
   if (!firstStop) return null;
 
-  legs.push({
-    mode: 'WALK',
-    provenance: 'estimated',
-    duration_seconds: accessWalkS,
-    distance_meters: accessWalkM,
-    geometry_type: 'approximate_line',
-  });
+  if (accessWalkM > 0) {
+    totalWalkMeters += accessWalkM;
+    legs.push({
+      mode: 'WALK',
+      provenance: 'estimated',
+      duration_seconds: accessWalkS,
+      distance_meters: accessWalkM,
+      geometry_type: 'approximate_line',
+    });
+  }
 
   let prevFinishSecs = queryStartSecs + accessWalkS;
 
@@ -476,30 +479,36 @@ function reconstructItinerary(
       prevFinishSecs = arrSecs;
     } else if (step.mode === 'TRANSFER') {
       const wM = step.walk_meters ?? 50;
-      const wS = step.walk_seconds ?? 45;
-      totalWalkMeters += wM;
-      legs.push({
-        mode: 'WALK',
-        provenance: 'estimated',
-        duration_seconds: wS,
-        distance_meters: wM,
-        geometry_type: 'approximate_line',
-      });
+      const wS = wM === 0 ? 0 : (step.walk_seconds ?? 45);
+      if (wM > 0) {
+        totalWalkMeters += wM;
+        legs.push({
+          mode: 'WALK',
+          provenance: 'estimated',
+          duration_seconds: wS,
+          distance_meters: wM,
+          geometry_type: 'approximate_line',
+        });
+      }
       prevFinishSecs += wS;
     }
   }
 
-  // Egress walk leg
-  totalWalkMeters += destWalk.walk_meters;
-  legs.push({
-    mode: 'WALK',
-    provenance: 'estimated',
-    duration_seconds: destWalk.walk_seconds,
-    distance_meters: destWalk.walk_meters,
-    geometry_type: 'approximate_line',
-  });
+  // Egress walk leg (omit when passenger alights directly at destination stop: walk_meters === 0)
+  const egressWalkM = destWalk.walk_meters;
+  const egressWalkS = egressWalkM === 0 ? 0 : destWalk.walk_seconds;
+  if (egressWalkM > 0) {
+    totalWalkMeters += egressWalkM;
+    legs.push({
+      mode: 'WALK',
+      provenance: 'estimated',
+      duration_seconds: egressWalkS,
+      distance_meters: egressWalkM,
+      geometry_type: 'approximate_line',
+    });
+  }
 
-  const finalArrivalSecs = prevFinishSecs + destWalk.walk_seconds;
+  const finalArrivalSecs = prevFinishSecs + egressWalkS;
   const totalDuration = Math.max(60, finalArrivalSecs - queryStartSecs);
 
   return {

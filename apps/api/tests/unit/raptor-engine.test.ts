@@ -262,4 +262,72 @@ describe('RAPTOR Journey Calculation Engine Unit Tests', () => {
     });
     expect(farRes).toEqual([]);
   });
+
+  it('Workstream A: omits zero-distance access/egress/transfer walking legs while preserving non-zero walks and duration consistency', () => {
+    const snap = buildFixtureSnapshot();
+
+    // 1 & 4. Direct stop-to-stop (origin == S_ORIG, dest == S_DEST) via Sunday direct route S1: ZERO walking legs!
+    const noWalkRes = planJourneysWithRaptor(snap, {
+      originLat: 13.0800,
+      originLon: 80.2700,
+      destLat: 13.0400,
+      destLon: 80.2340,
+      dateStr: '2026-12-13', // Sunday: S1 active (29000 -> 29600 = 08:03:20 -> 08:13:20)
+      departAfterSecs: 28800,
+      maxTransfers: 0,
+      sortBy: 'fastest',
+    });
+    const directBusOnly = noWalkRes.find((i) => i.legs.every((l) => l.mode === 'BUS'));
+    expect(directBusOnly).toBeDefined();
+    expect(directBusOnly!.total_walk_meters).toBe(0);
+    expect(directBusOnly!.legs.some((l) => l.mode === 'WALK')).toBe(false);
+    expect(directBusOnly!.arrival_time).toBe(directBusOnly!.legs[0].scheduled_arrival);
+    expect(directBusOnly!.total_duration_seconds).toBe(29600 - 28800);
+
+    // 2. Non-zero walk to destination (dest offset ~150m from S_DEST) preserves egress WALK leg
+    const egressWalkRes = planJourneysWithRaptor(snap, {
+      originLat: 13.0800, // exact S_ORIG -> 0m access walk omitted
+      originLon: 80.2700,
+      destLat: 13.0412, // ~133m north of S_DEST
+      destLon: 80.2340,
+      dateStr: '2026-12-13',
+      departAfterSecs: 28800,
+      maxTransfers: 0,
+      sortBy: 'fastest',
+    });
+    const withEgress = egressWalkRes.find((i) => i.legs.some((l) => l.mode === 'BUS'));
+    expect(withEgress).toBeDefined();
+    expect(withEgress!.legs[0].mode).toBe('BUS'); // no 0m access walk
+    const lastLeg = withEgress!.legs[withEgress!.legs.length - 1];
+    expect(lastLeg.mode).toBe('WALK');
+    expect(lastLeg.distance_meters).toBeGreaterThan(100);
+    expect(lastLeg.duration_seconds).toBeGreaterThanOrEqual(30);
+    expect(withEgress!.total_walk_meters).toBe(lastLeg.distance_meters);
+
+    // 3 & 5. Multiple legitimate walking legs (non-zero access + transfer walk S_MID1->S_MID2 + non-zero egress)
+    const multiWalkRes = planJourneysWithRaptor(snap, {
+      originLat: 13.0809, // ~100m north of S_ORIG
+      originLon: 80.2700,
+      destLat: 13.0412, // ~133m north of S_DEST
+      destLon: 80.2340,
+      dateStr: '2026-12-11', // Weekday: 29A -> walk S_MID1->S_MID2 -> 570
+      departAfterSecs: 28800,
+      maxTransfers: 2,
+      sortBy: 'fastest',
+    });
+    const xferItin = multiWalkRes.find((i) => i.transfers === 1);
+    expect(xferItin).toBeDefined();
+    const walkLegs = xferItin!.legs.filter((l) => l.mode === 'WALK');
+    expect(walkLegs.length).toBe(3); // access + transfer + egress
+    expect(walkLegs.every((w) => (w.distance_meters ?? 0) > 0)).toBe(true);
+    const sumWalk = walkLegs.reduce((acc, w) => acc + (w.distance_meters ?? 0), 0);
+    expect(xferItin!.total_walk_meters).toBe(sumWalk);
+
+    // 6. Arrival time matches final bus arrival + egress walk seconds
+    const lastBus = [...xferItin!.legs].reverse().find((l) => l.mode === 'BUS')!;
+    const egress = xferItin!.legs[xferItin!.legs.length - 1];
+    expect(xferItin!.total_duration_seconds).toBeGreaterThan(
+      (lastBus.duration_seconds ?? 0) + egress.duration_seconds,
+    );
+  });
 });

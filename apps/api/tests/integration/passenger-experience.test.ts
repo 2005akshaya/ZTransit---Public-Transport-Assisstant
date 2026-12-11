@@ -111,6 +111,11 @@ describe('Phase 3L: Chennai MTC End-to-End Passenger Experience Validation', () 
     for (const itin of res.body.data.itineraries) {
       expect(itin.fare.available).toBe(false);
       expect(itin.total_duration_seconds).toBeGreaterThan(0);
+      const walkLegs = itin.legs.filter((l: { mode: string }) => l.mode === 'WALK');
+      for (const w of walkLegs) {
+        expect(w.distance_meters).toBeGreaterThan(0);
+        expect(w.duration_seconds).toBeGreaterThanOrEqual(30);
+      }
       const busLegs = itin.legs.filter((l: { mode: string }) => l.mode === 'BUS');
       for (const leg of busLegs) {
         expect(leg.provenance).toBe('scheduled');
