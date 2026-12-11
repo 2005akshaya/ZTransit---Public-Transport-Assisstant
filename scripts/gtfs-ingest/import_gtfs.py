@@ -33,7 +33,9 @@ import csv
 import io
 import json
 import os
+import shutil
 import sys
+import time
 import zipfile
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
@@ -46,6 +48,7 @@ from validate_gtfs import (
     parse_bounds_arg,
     parse_gtfs_time_secs,
     read_csv_rows,
+    sha256_file,
     validate_gtfs_archive,
 )
 
@@ -372,24 +375,217 @@ def inspect_city_db(database_url: str, city_id: str) -> dict[str, Any]:
     return {"city_id": city_id, "agencies": agencies, "dataset_imports": imports}
 
 
+def _acquire_source_lock(cur: Any, city_id: str, scope_key: str) -> None:
+    """Acquire transaction-scoped PostgreSQL advisory lock for (city_id, scope_key)."""
+    cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s), hashtext(%s))", (city_id, scope_key))
+
+
+def _get_dataset_imports_cols(cur: Any) -> set[str]:
+    cur.execute(
+        """
+        SELECT column_name
+        FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'dataset_imports'
+        """
+    )
+    return {r[0] for r in cur.fetchall()}
+
+
+def _record_failed_import(
+    database_url: str,
+    city_id: str,
+    operator_id: str,
+    source_id: str,
+    dataset_version: str,
+    file_sha256: str,
+    report: dict[str, Any],
+    error_summary: str,
+    duration_ms: int,
+) -> None:
+    """Best-effort audit record for failed imports without altering active datasets."""
+    try:
+        import psycopg  # type: ignore[import-not-found]
+        with psycopg.connect(database_url) as conn:
+            with conn.transaction():
+                with conn.cursor() as cur:
+                    cols = _get_dataset_imports_cols(cur)
+                    stored_report = dict(report)
+                    stored_report["error_summary"] = error_summary[:500]
+                    stored_report["operator_provenance"] = {
+                        "operator_id": operator_id,
+                        "source_id": source_id,
+                    }
+                    # Avoid colliding on UNIQUE (city_id, dataset_version, file_sha256) if retried
+                    unique_ver = f"{dataset_version}#failed-{int(time.time() * 1000)}"
+                    if "error_summary" in cols and "operator_id" in cols and "duration_ms" in cols:
+                        cur.execute(
+                            """
+                            INSERT INTO dataset_imports (
+                                city_id, source_id, dataset_version, file_sha256,
+                                status, row_counts_json, validation_errors_count,
+                                validation_warnings_count, validation_report_json,
+                                operator_id, duration_ms, error_summary
+                            )
+                            VALUES (%s, %s, %s, %s, 'failed', %s::jsonb, %s, %s, %s::jsonb, %s, %s, %s)
+                            ON CONFLICT DO NOTHING
+                            """,
+                            (
+                                city_id, source_id, unique_ver, file_sha256,
+                                json.dumps(report.get("row_counts", {})),
+                                int(report.get("errors_count", 0)),
+                                int(report.get("warnings_count", 0)),
+                                json.dumps(stored_report),
+                                operator_id, duration_ms, error_summary[:500],
+                            ),
+                        )
+                    else:
+                        cur.execute(
+                            """
+                            INSERT INTO dataset_imports (
+                                city_id, source_id, dataset_version, file_sha256,
+                                status, row_counts_json, validation_errors_count,
+                                validation_warnings_count, validation_report_json
+                            )
+                            VALUES (%s, %s, %s, %s, 'failed', %s::jsonb, %s, %s, %s::jsonb)
+                            ON CONFLICT DO NOTHING
+                            """,
+                            (
+                                city_id, source_id, unique_ver, file_sha256,
+                                json.dumps(report.get("row_counts", {})),
+                                int(report.get("errors_count", 0)),
+                                int(report.get("warnings_count", 0)),
+                                json.dumps(stored_report),
+                            ),
+                        )
+    except Exception:
+        pass
+
+
 def rollback_operator_source(
     database_url: str,
     city_id: str,
     operator_id: str,
     source_id: str,
+    restore_previous: bool = True,
 ) -> dict[str, Any]:
-    """Atomically roll back/remove one operator's source records without affecting other operators."""
+    """
+    Atomically roll back one operator's active source dataset without affecting other operators.
+    If restore_previous=True and a prior superseded snapshot exists on disk with matching SHA-256,
+    re-inserts and reactivates that previous valid dataset inside the same transaction.
+    Idempotent when no active dataset exists.
+    """
     import psycopg  # type: ignore[import-not-found]
+
+    prev_to_restore: tuple[int, str, str, str, str] | None = None
+    deleted: dict[str, int] = {}
+    rolled_back_import_id: int | None = None
 
     with psycopg.connect(database_url) as conn:
         with conn.transaction():
             with conn.cursor() as cur:
-                deleted = _delete_operator_data(cur, city_id, operator_id, source_id)
+                _acquire_source_lock(cur, city_id, source_id)
+                cols = _get_dataset_imports_cols(cur)
+
                 cur.execute(
-                    "UPDATE dataset_imports SET status = 'superseded' WHERE city_id = %s AND source_id = %s AND status = 'loaded'",
+                    """
+                    SELECT import_id, dataset_version
+                    FROM dataset_imports
+                    WHERE city_id = %s AND source_id = %s AND status = 'loaded'
+                    ORDER BY imported_at DESC
+                    LIMIT 1
+                    """,
                     (city_id, source_id),
                 )
-    return {"city_id": city_id, "operator": operator_id, "source_id": source_id, **deleted}
+                active_row = cur.fetchone()
+                if not active_row:
+                    return {
+                        "status": "no_active_dataset",
+                        "city_id": city_id,
+                        "operator": operator_id,
+                        "source_id": source_id,
+                        "restored_previous": False,
+                    }
+
+                rolled_back_import_id = int(active_row[0])
+                deleted = _delete_operator_data(cur, city_id, operator_id, source_id)
+
+                # Prefer 'rolled_back' when migration 006+ is applied; fallback to 'superseded' otherwise
+                target_status = "rolled_back" if "rolled_back_at" in cols or "is_active" in cols else "superseded"
+                if "rolled_back_at" in cols and "is_active" in cols:
+                    cur.execute(
+                        "UPDATE dataset_imports SET status = %s, is_active = FALSE, rolled_back_at = NOW() WHERE import_id = %s",
+                        (target_status, rolled_back_import_id),
+                    )
+                else:
+                    cur.execute(
+                        "UPDATE dataset_imports SET status = %s WHERE import_id = %s",
+                        (target_status, rolled_back_import_id),
+                    )
+
+                if restore_previous:
+                    cur.execute(
+                        """
+                        SELECT import_id, dataset_version, file_sha256,
+                               validation_report_json->'operator_provenance'->>'snapshot_path' AS snapshot_path,
+                               COALESCE(validation_report_json->'operator_provenance'->>'id_prefix', '') AS id_prefix
+                        FROM dataset_imports
+                        WHERE city_id = %s AND source_id = %s AND status = 'superseded'
+                        ORDER BY imported_at DESC
+                        LIMIT 1
+                        """,
+                        (city_id, source_id),
+                    )
+                    prev_row = cur.fetchone()
+                    if prev_row and prev_row[3]:
+                        snap_path = Path(prev_row[3])
+                        if snap_path.exists() and sha256_file(snap_path) == prev_row[2].strip():
+                            prev_to_restore = (
+                                int(prev_row[0]),
+                                str(prev_row[1]),
+                                str(prev_row[2]).strip(),
+                                str(snap_path),
+                                str(prev_row[4] or ""),
+                            )
+
+    if prev_to_restore is not None:
+        prev_import_id, prev_version, _prev_sha, prev_snap_path, prev_prefix = prev_to_restore
+        snap_zip = Path(prev_snap_path)
+        prev_report = validate_gtfs_archive(snap_zip, city_id)
+        if prev_report.get("valid"):
+            restored = load_into_postgres(
+                database_url,
+                snap_zip,
+                city_id,
+                operator_id,
+                source_id,
+                prev_version,
+                prev_report,
+                mode="operator-append",
+                id_prefix=prev_prefix,
+                reactivate_import_id=prev_import_id,
+            )
+            return {
+                "status": "rolled_back_and_restored",
+                "city_id": city_id,
+                "operator": operator_id,
+                "source_id": source_id,
+                "rolled_back_import_id": rolled_back_import_id,
+                "restored_previous": True,
+                "restored_import_id": prev_import_id,
+                "restored_version": prev_version,
+                "restored_result": restored,
+                **deleted,
+            }
+
+    return {
+        "status": "rolled_back",
+        "city_id": city_id,
+        "operator": operator_id,
+        "source_id": source_id,
+        "rolled_back_import_id": rolled_back_import_id,
+        "restored_previous": False,
+        **deleted,
+    }
 
 
 def load_into_postgres(
@@ -402,6 +598,9 @@ def load_into_postgres(
     report: dict[str, Any],
     mode: str = "operator-append",
     id_prefix: str = "",
+    snapshot_dir: Path | None = None,
+    allow_empty_trips: bool = False,
+    reactivate_import_id: int | None = None,
 ) -> dict[str, Any]:
     """Atomically ingest GTFS archive in operator-append, operator-replace, or city-replace mode."""
     try:
@@ -412,6 +611,57 @@ def load_into_postgres(
             "Install with 'pip install psycopg[binary]' or run with --dry-run."
         ) from exc
 
+    t_start = time.perf_counter()
+    try:
+        return _load_into_postgres_inner(
+            psycopg=psycopg,
+            database_url=database_url,
+            zip_path=zip_path,
+            city_id=city_id,
+            operator_id=operator_id,
+            source_id=source_id,
+            dataset_version=dataset_version,
+            report=report,
+            mode=mode,
+            id_prefix=id_prefix,
+            snapshot_dir=snapshot_dir,
+            allow_empty_trips=allow_empty_trips,
+            reactivate_import_id=reactivate_import_id,
+            t_start=t_start,
+        )
+    except Exception as exc:
+        if reactivate_import_id is None:
+            _record_failed_import(
+                database_url=database_url,
+                city_id=city_id,
+                operator_id=operator_id,
+                source_id=source_id,
+                dataset_version=dataset_version,
+                file_sha256=str(report.get("sha256") or ("0" * 64)),
+                report=report,
+                error_summary=str(exc),
+                duration_ms=int((time.perf_counter() - t_start) * 1000),
+            )
+        raise
+
+
+def _load_into_postgres_inner(
+    *,
+    psycopg: Any,
+    database_url: str,
+    zip_path: Path,
+    city_id: str,
+    operator_id: str,
+    source_id: str,
+    dataset_version: str,
+    report: dict[str, Any],
+    mode: str,
+    id_prefix: str,
+    snapshot_dir: Path | None,
+    allow_empty_trips: bool,
+    reactivate_import_id: int | None,
+    t_start: float,
+) -> dict[str, Any]:
     with zipfile.ZipFile(zip_path, "r") as zf:
         agencies = read_csv_rows(zf, "agency.txt")
         stops = read_csv_rows(zf, "stops.txt")
@@ -422,6 +672,10 @@ def load_into_postgres(
         fare_attrs = read_csv_rows(zf, "fare_attributes.txt") if "fare_attributes.txt" in zf.namelist() else []
         fare_rules = read_csv_rows(zf, "fare_rules.txt") if "fare_rules.txt" in zf.namelist() else []
         trips = read_csv_rows(zf, "trips.txt")
+        if len(routes) == 0 or len(stops) == 0 or (len(trips) == 0 and not allow_empty_trips):
+            raise ValueError(
+                f"Refusing empty GTFS feed: routes={len(routes)}, stops={len(stops)}, trips={len(trips)}"
+            )
         shapes = build_shapes_from_zip(zf, id_prefix)
         valid_shape_ids = {s["shape_id"] for s in shapes}
         patterns = build_route_patterns(zf, trips, prefix=id_prefix, valid_shape_ids=valid_shape_ids)
@@ -467,21 +721,27 @@ def load_into_postgres(
         with psycopg.connect(database_url) as conn:
             with conn.transaction():
                 with conn.cursor() as cur:
-                    # 0. Idempotency check
-                    cur.execute(
-                        """
-                        SELECT import_id FROM dataset_imports
-                        WHERE city_id = %s AND dataset_version = %s AND file_sha256 = %s AND status = 'loaded'
-                        """,
-                        (city_id, dataset_version, report["sha256"]),
-                    )
-                    if cur.fetchone():
-                        return {
-                            "status": "skipped_idempotent",
-                            "city_id": city_id,
-                            "operator": operator_id,
-                            "dataset_version": dataset_version,
-                        }
+                    # 0a. Transaction-scoped advisory lock preventing concurrent import/rollback races
+                    lock_scope = "__city__" if mode == "city-replace" else source_id
+                    _acquire_source_lock(cur, city_id, lock_scope)
+                    cols = _get_dataset_imports_cols(cur)
+
+                    # 0b. Idempotency check
+                    if reactivate_import_id is None:
+                        cur.execute(
+                            """
+                            SELECT import_id FROM dataset_imports
+                            WHERE city_id = %s AND dataset_version = %s AND file_sha256 = %s AND status = 'loaded'
+                            """,
+                            (city_id, dataset_version, report["sha256"]),
+                        )
+                        if cur.fetchone():
+                            return {
+                                "status": "skipped_idempotent",
+                                "city_id": city_id,
+                                "operator": operator_id,
+                                "dataset_version": dataset_version,
+                            }
 
                     # 1. Scope-safe cleanup
                     if mode == "city-replace":
@@ -803,16 +1063,41 @@ def load_into_postgres(
                         )
 
                     # 12. Record audit trail (supersede only prior imports for this source_id, or city if city-replace)
+                    superseded_ids: list[int] = []
                     if mode == "city-replace":
-                        cur.execute(
-                            "UPDATE dataset_imports SET status = 'superseded' WHERE city_id = %s AND status = 'loaded'",
-                            (city_id,),
-                        )
+                        if "is_active" in cols:
+                            cur.execute(
+                                "UPDATE dataset_imports SET status = 'superseded', is_active = FALSE WHERE city_id = %s AND status = 'loaded' RETURNING import_id",
+                                (city_id,),
+                            )
+                        else:
+                            cur.execute(
+                                "UPDATE dataset_imports SET status = 'superseded' WHERE city_id = %s AND status = 'loaded' RETURNING import_id",
+                                (city_id,),
+                            )
+                        superseded_ids = [int(r[0]) for r in cur.fetchall()]
                     else:
-                        cur.execute(
-                            "UPDATE dataset_imports SET status = 'superseded' WHERE city_id = %s AND source_id = %s AND status = 'loaded'",
-                            (city_id, source_id),
-                        )
+                        if "is_active" in cols:
+                            cur.execute(
+                                "UPDATE dataset_imports SET status = 'superseded', is_active = FALSE WHERE city_id = %s AND source_id = %s AND status = 'loaded' RETURNING import_id",
+                                (city_id, source_id),
+                            )
+                        else:
+                            cur.execute(
+                                "UPDATE dataset_imports SET status = 'superseded' WHERE city_id = %s AND source_id = %s AND status = 'loaded' RETURNING import_id",
+                                (city_id, source_id),
+                            )
+                        superseded_ids = [int(r[0]) for r in cur.fetchall()]
+
+                    snapshot_path_str: str | None = None
+                    if snapshot_dir is not None and reactivate_import_id is None:
+                        target_dir = snapshot_dir / city_id / source_id
+                        target_dir.mkdir(parents=True, exist_ok=True)
+                        snap_file = target_dir / f"{report['sha256']}.zip"
+                        if not snap_file.exists():
+                            shutil.copy2(zip_path, snap_file)
+                        snapshot_path_str = str(snap_file)
+
                     imported_service_ids: set[str] = set()
                     for c in filtered_calendars:
                         ns_sid = ns_id(c["service_id"], id_prefix)
@@ -831,31 +1116,81 @@ def load_into_postgres(
                         "id_prefix": id_prefix,
                         "service_ids": sorted(imported_service_ids),
                         "shape_ids": imported_shape_ids,
+                        **({"snapshot_path": snapshot_path_str} if snapshot_path_str else {}),
                     }
+                    duration_ms = int((time.perf_counter() - t_start) * 1000)
 
-                    cur.execute(
-                        """
-                        INSERT INTO dataset_imports (
-                            city_id, source_id, dataset_version, file_sha256,
-                            status, row_counts_json, validation_errors_count,
-                            validation_warnings_count, validation_report_json
+                    if reactivate_import_id is not None:
+                        if "is_active" in cols and "activated_at" in cols:
+                            cur.execute(
+                                "UPDATE dataset_imports SET status = 'loaded', is_active = TRUE, activated_at = NOW() WHERE import_id = %s",
+                                (reactivate_import_id,),
+                            )
+                        else:
+                            cur.execute(
+                                "UPDATE dataset_imports SET status = 'loaded' WHERE import_id = %s",
+                                (reactivate_import_id,),
+                            )
+                        new_import_id = reactivate_import_id
+                    elif "operator_id" in cols and "activated_at" in cols and "is_active" in cols and "duration_ms" in cols:
+                        cur.execute(
+                            """
+                            INSERT INTO dataset_imports (
+                                city_id, source_id, dataset_version, file_sha256,
+                                status, is_active, operator_id, activated_at, duration_ms,
+                                row_counts_json, validation_errors_count,
+                                validation_warnings_count, validation_report_json
+                            )
+                            VALUES (%s, %s, %s, %s, 'loaded', TRUE, %s, NOW(), %s, %s::jsonb, %s, %s, %s::jsonb)
+                            RETURNING import_id
+                            """,
+                            (
+                                city_id,
+                                source_id,
+                                dataset_version,
+                                report["sha256"],
+                                operator_id,
+                                duration_ms,
+                                json.dumps(report["row_counts"]),
+                                report["errors_count"],
+                                report["warnings_count"],
+                                json.dumps(stored_report),
+                            ),
                         )
-                        VALUES (%s, %s, %s, %s, 'loaded', %s::jsonb, %s, %s, %s::jsonb)
-                        """,
-                        (
-                            city_id,
-                            source_id,
-                            dataset_version,
-                            report["sha256"],
-                            json.dumps(report["row_counts"]),
-                            report["errors_count"],
-                            report["warnings_count"],
-                            json.dumps(stored_report),
-                        ),
-                    )
+                        new_import_id = int(cur.fetchone()[0])
+                    else:
+                        cur.execute(
+                            """
+                            INSERT INTO dataset_imports (
+                                city_id, source_id, dataset_version, file_sha256,
+                                status, row_counts_json, validation_errors_count,
+                                validation_warnings_count, validation_report_json
+                            )
+                            VALUES (%s, %s, %s, %s, 'loaded', %s::jsonb, %s, %s, %s::jsonb)
+                            RETURNING import_id
+                            """,
+                            (
+                                city_id,
+                                source_id,
+                                dataset_version,
+                                report["sha256"],
+                                json.dumps(report["row_counts"]),
+                                report["errors_count"],
+                                report["warnings_count"],
+                                json.dumps(stored_report),
+                            ),
+                        )
+                        new_import_id = int(cur.fetchone()[0])
+
+                    if superseded_ids and "superseded_by_import_id" in cols:
+                        cur.execute(
+                            "UPDATE dataset_imports SET superseded_by_import_id = %s WHERE import_id = ANY(%s)",
+                            (new_import_id, superseded_ids),
+                        )
 
     return {
         "status": "loaded",
+        "import_id": new_import_id,
         "city_id": city_id,
         "operator": operator_id,
         "source_id": source_id,
@@ -882,7 +1217,10 @@ def main() -> None:
     parser.add_argument("--id-prefix", default="", help="Deterministic ID namespace prefix (e.g. CMRL:)")
     parser.add_argument("--dry-run", action="store_true", help="Validate & compute plans without DB write")
     parser.add_argument("--inspect", action="store_true", help="Inspect current operators & imports for --city")
-    parser.add_argument("--rollback-source", action="store_true", help="Remove/supersede a single operator source")
+    parser.add_argument("--rollback-source", action="store_true", help="Roll back active operator source and restore previous snapshot if available")
+    parser.add_argument("--no-restore", action="store_true", help="With --rollback-source, remove active dataset without restoring previous snapshot")
+    parser.add_argument("--snapshot-dir", default=os.getenv("ZTRANSIT_SNAPSHOT_DIR", ""), help="Directory for immutable versioned GTFS snapshots")
+    parser.add_argument("--allow-empty-trips", action="store_true", help="Allow feeds with 0 trips (discovery-only)")
     parser.add_argument(
         "--bounds-profile",
         choices=sorted(VALIDATION_BOUNDS_PROFILES.keys()),
@@ -908,7 +1246,13 @@ def main() -> None:
         if not db_url or not args.operator or not args.source:
             print("ERROR: DATABASE_URL, --operator, and --source are required for --rollback-source.", file=sys.stderr)
             sys.exit(2)
-        res = rollback_operator_source(db_url, args.city, args.operator, args.source)
+        res = rollback_operator_source(
+            db_url,
+            args.city,
+            args.operator,
+            args.source,
+            restore_previous=not args.no_restore,
+        )
         print(json.dumps(res, indent=2))
         return
 
@@ -925,6 +1269,18 @@ def main() -> None:
         bounds_profile=args.bounds_profile,
     )
     if not report["valid"]:
+        if db_url and not args.dry_run:
+            _record_failed_import(
+                database_url=db_url,
+                city_id=args.city,
+                operator_id=args.operator,
+                source_id=args.source,
+                dataset_version=args.version,
+                file_sha256=str(report.get("sha256") or ("0" * 64)),
+                report=report,
+                error_summary="GTFS validation failed",
+                duration_ms=0,
+            )
         print(json.dumps(report, indent=2), file=sys.stderr)
         print("ABORTING IMPORT: GTFS validation failed.", file=sys.stderr)
         sys.exit(1)
@@ -971,6 +1327,7 @@ def main() -> None:
         print("ERROR: DATABASE_URL environment variable is required for live DB import.", file=sys.stderr)
         sys.exit(2)
 
+    snap_dir = Path(args.snapshot_dir) if args.snapshot_dir.strip() else None
     result = load_into_postgres(
         db_url,
         zip_path,
@@ -981,6 +1338,8 @@ def main() -> None:
         report,
         mode=args.mode,
         id_prefix=args.id_prefix,
+        snapshot_dir=snap_dir,
+        allow_empty_trips=args.allow_empty_trips,
     )
     print(json.dumps(result, indent=2))
 

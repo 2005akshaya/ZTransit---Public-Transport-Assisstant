@@ -294,6 +294,9 @@ def validate_gtfs_archive(
             if rid in route_ids:
                 errors.append({"rule": "DUPLICATE_ROUTE_ID", "route_id": rid})
             route_ids.add(rid)
+            raw_rt = (row.get("route_type") or "3").strip()
+            if not raw_rt.isdigit() or int(raw_rt) not in {0, 1, 2, 3, 4, 5, 6, 7, 11, 12}:
+                warnings.append({"rule": "UNEXPECTED_ROUTE_TYPE", "route_id": rid, "route_type": raw_rt})
             if aid not in agency_ids:
                 orphan_route_agencies.append(rid)
             if not short_n and not long_n:
@@ -317,6 +320,8 @@ def validate_gtfs_archive(
         expired_services: list[str] = []
         for row in calendars:
             sid = row.get("service_id", "").strip()
+            if sid in service_ids:
+                errors.append({"rule": "DUPLICATE_CALENDAR_SERVICE_ID", "service_id": sid})
             service_ids.add(sid)
             if row.get("end_date", "") < today_str:
                 expired_services.append(sid)

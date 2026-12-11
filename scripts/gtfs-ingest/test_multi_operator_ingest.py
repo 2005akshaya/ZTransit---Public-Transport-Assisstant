@@ -456,6 +456,170 @@ class TestMultiOperatorIngestionHardened(unittest.TestCase):
             # Cleanup synthetic operator from disposable DB
             rollback_operator_source(TEST_DB_URL, "chennai", "OP_SEC", "src-op-sec")
 
+    def test_phase3s_versioning_rollback_concurrency_and_validation(self) -> None:
+        """Phase 3S: Verify failed-import audit, genuine snapshot rollback, concurrency lock, and validator edge cases."""
+        from concurrent.futures import ThreadPoolExecutor
+
+        tmp_dir = Path(tempfile.mkdtemp(prefix="ztransit_3s_"))
+        snap_dir = tmp_dir / "snapshots"
+        db_3s_name = "ztransit_phase3s_test"
+        db_3s_url = PROD_DB_URL.rsplit("/", 1)[0] + f"/{db_3s_name}"
+        try:
+            with psycopg.connect(ADMIN_DB_URL, autocommit=True) as conn:
+                conn.execute(
+                    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = %s AND pid <> pg_backend_pid()",
+                    (db_3s_name,),
+                )
+                conn.execute(f"DROP DATABASE IF EXISTS {db_3s_name}")
+                conn.execute(f"CREATE DATABASE {db_3s_name}")
+
+            with psycopg.connect(db_3s_url) as conn:
+                for mig in sorted((REPO_ROOT / "db" / "migrations").glob("*.sql")):
+                    conn.execute(mig.read_text(encoding="utf-8"))
+                conn.execute(
+                    """
+                    INSERT INTO cities (
+                        city_id, name, district_name, state_code, state_name,
+                        center_lat, center_lon, bbox_min_lat, bbox_min_lon, bbox_max_lat, bbox_max_lon,
+                        attribution_text, coverage_status, is_active
+                    ) VALUES (
+                        'chennai', 'Chennai', 'Chennai', 'TN', 'Tamil Nadu',
+                        13.0827, 80.2707, 12.5, 79.7, 13.6, 80.45,
+                        'Test Attribution', 'schedule_data_available', TRUE
+                    ) ON CONFLICT (city_id) DO NOTHING
+                    """
+                )
+                conn.execute(
+                    """
+                    INSERT INTO data_sources (source_id, city_id, name, source_type, source_url, license_name, attribution_required, is_official)
+                    VALUES ('src-op-3s', 'chennai', 'Phase 3S Op', 'community_gtfs', 'https://example.org/3s', 'MIT', '3S Test', false)
+                    ON CONFLICT (source_id) DO NOTHING
+                    """
+                )
+                conn.commit()
+
+            # 1. Load v1 with snapshot archival
+            zip_v1 = make_gtfs_zip(tmp_dir / "v1.zip", "OP3S", "Op 3S", headsign="V1 Headsign")
+            rep_v1 = validate_gtfs_archive(zip_v1, "chennai")
+            self.assertTrue(rep_v1["valid"])
+            res_v1 = load_into_postgres(
+                db_3s_url, zip_v1, "chennai", "OP3S", "src-op-3s", "v1.0", rep_v1,
+                mode="operator-append", id_prefix="OP3S:", snapshot_dir=snap_dir,
+            )
+            self.assertEqual(res_v1["status"], "loaded")
+
+            # 2. Replace with v2 (headsign="V2 Headsign")
+            zip_v2 = make_gtfs_zip(tmp_dir / "v2.zip", "OP3S", "Op 3S", headsign="V2 Headsign")
+            rep_v2 = validate_gtfs_archive(zip_v2, "chennai")
+            res_v2 = load_into_postgres(
+                db_3s_url, zip_v2, "chennai", "OP3S", "src-op-3s", "v2.0", rep_v2,
+                mode="operator-replace", id_prefix="OP3S:", snapshot_dir=snap_dir,
+            )
+            self.assertEqual(res_v2["status"], "loaded")
+
+            with psycopg.connect(db_3s_url) as conn:
+                headsign = conn.execute(
+                    "SELECT trip_headsign FROM trips WHERE city_id = 'chennai' AND trip_id = 'OP3S:T1'"
+                ).fetchone()[0]
+                self.assertEqual(headsign, "V2 Headsign")
+
+            # 3. Attempt empty/invalid feed replacement -> must fail, record 'failed', and preserve v2!
+            empty_zip = tmp_dir / "empty.zip"
+            with zipfile.ZipFile(empty_zip, "w") as zf:
+                zf.writestr("agency.txt", "agency_id,agency_name,agency_url,agency_timezone\nOP3S,Op 3S,https://example.org,Asia/Kolkata\n")
+                zf.writestr("stops.txt", "stop_id,stop_name,stop_lat,stop_lon\n")
+                zf.writestr("routes.txt", "route_id,agency_id,route_short_name,route_long_name,route_type\n")
+                zf.writestr("trips.txt", "route_id,service_id,trip_id,direction_id,trip_headsign\n")
+                zf.writestr("stop_times.txt", "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n")
+            rep_empty = validate_gtfs_archive(empty_zip, "chennai")
+            with self.assertRaises(ValueError):
+                load_into_postgres(
+                    db_3s_url, empty_zip, "chennai", "OP3S", "src-op-3s", "v3-empty", rep_empty,
+                    mode="operator-replace", id_prefix="OP3S:", snapshot_dir=snap_dir,
+                )
+            with psycopg.connect(db_3s_url) as conn:
+                headsign_after_fail = conn.execute(
+                    "SELECT trip_headsign FROM trips WHERE city_id = 'chennai' AND trip_id = 'OP3S:T1'"
+                ).fetchone()[0]
+                self.assertEqual(headsign_after_fail, "V2 Headsign")
+                failed_cnt = conn.execute(
+                    "SELECT COUNT(*)::int FROM dataset_imports WHERE city_id = 'chennai' AND source_id = 'src-op-3s' AND status = 'failed'"
+                ).fetchone()[0]
+                self.assertGreaterEqual(failed_cnt, 1)
+
+            # 4. Rollback v2 -> must genuinely restore v1 GTFS records & reactivate v1!
+            rb_res = rollback_operator_source(db_3s_url, "chennai", "OP3S", "src-op-3s", restore_previous=True)
+            self.assertTrue(rb_res["restored_previous"])
+            self.assertEqual(rb_res["restored_version"], "v1.0")
+            with psycopg.connect(db_3s_url) as conn:
+                restored_hs = conn.execute(
+                    "SELECT trip_headsign FROM trips WHERE city_id = 'chennai' AND trip_id = 'OP3S:T1'"
+                ).fetchone()[0]
+                self.assertEqual(restored_hs, "V1 Headsign")
+                statuses = conn.execute(
+                    "SELECT dataset_version, status FROM dataset_imports WHERE city_id = 'chennai' AND source_id = 'src-op-3s' ORDER BY import_id"
+                ).fetchall()
+                status_map = {ver: st for ver, st in statuses}
+                self.assertEqual(status_map["v1.0"], "loaded")
+                self.assertEqual(status_map["v2.0"], "rolled_back")
+
+            # 5. Concurrent operator-replace imports for same source -> serialized via advisory lock, exactly 1 active!
+            zip_c1 = make_gtfs_zip(tmp_dir / "c1.zip", "OP3S", "Op 3S", headsign="C1")
+            zip_c2 = make_gtfs_zip(tmp_dir / "c2.zip", "OP3S", "Op 3S", headsign="C2")
+            rep_c1 = validate_gtfs_archive(zip_c1, "chennai")
+            rep_c2 = validate_gtfs_archive(zip_c2, "chennai")
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                f1 = pool.submit(
+                    load_into_postgres, db_3s_url, zip_c1, "chennai", "OP3S", "src-op-3s",
+                    "v-conc-1", rep_c1, "operator-replace", "OP3S:", snap_dir,
+                )
+                f2 = pool.submit(
+                    load_into_postgres, db_3s_url, zip_c2, "chennai", "OP3S", "src-op-3s",
+                    "v-conc-2", rep_c2, "operator-replace", "OP3S:", snap_dir,
+                )
+                self.assertEqual(f1.result()["status"], "loaded")
+                self.assertEqual(f2.result()["status"], "loaded")
+
+            with psycopg.connect(db_3s_url) as conn:
+                active_cnt = conn.execute(
+                    "SELECT COUNT(*)::int FROM dataset_imports WHERE city_id = 'chennai' AND source_id = 'src-op-3s' AND status = 'loaded'"
+                ).fetchone()[0]
+                self.assertEqual(active_cnt, 1)
+
+            # 6. Idempotent rollback without restore
+            rb_clear = rollback_operator_source(db_3s_url, "chennai", "OP3S", "src-op-3s", restore_previous=False)
+            self.assertEqual(rb_clear["status"], "rolled_back")
+            rb_again = rollback_operator_source(db_3s_url, "chennai", "OP3S", "src-op-3s", restore_previous=False)
+            self.assertEqual(rb_again["status"], "no_active_dataset")
+
+            # 7. Validator edge cases: duplicate calendar service_id & unexpected route_type & >24:00 times
+            zip_val = tmp_dir / "val_edge.zip"
+            with zipfile.ZipFile(zip_val, "w") as zf:
+                zf.writestr("agency.txt", "agency_id,agency_name,agency_url,agency_timezone\nOPV,Op Val,https://example.org,Asia/Kolkata\n")
+                zf.writestr("stops.txt", "stop_id,stop_name,stop_lat,stop_lon\n1,A,13.0827,80.2707\n2,B,13.0500,80.2500\n")
+                zf.writestr("routes.txt", "route_id,agency_id,route_short_name,route_long_name,route_type\n100,OPV,R1,A-B,999\n")
+                zf.writestr(
+                    "calendar.txt",
+                    "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\n"
+                    "WKD,1,1,1,1,1,0,0,20250101,20301231\n"
+                    "WKD,1,1,1,1,1,0,0,20250101,20301231\n",
+                )
+                zf.writestr("trips.txt", "route_id,service_id,trip_id,direction_id,trip_headsign\n100,WKD,T1,0,B\n")
+                zf.writestr("stop_times.txt", "trip_id,arrival_time,departure_time,stop_id,stop_sequence\nT1,23:55:00,23:55:00,1,1\nT1,24:30:00,24:30:00,2,2\n")
+            rep_edge = validate_gtfs_archive(zip_val, "chennai")
+            self.assertFalse(rep_edge["valid"])
+            err_rules = {e["rule"] for e in rep_edge["errors"]}
+            warn_rules = {w["rule"] for w in rep_edge["warnings"]}
+            self.assertIn("DUPLICATE_CALENDAR_SERVICE_ID", err_rules)
+            self.assertIn("UNEXPECTED_ROUTE_TYPE", warn_rules)
+        finally:
+            with psycopg.connect(ADMIN_DB_URL, autocommit=True) as conn:
+                conn.execute(
+                    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = %s AND pid <> pg_backend_pid()",
+                    (db_3s_name,),
+                )
+                conn.execute(f"DROP DATABASE IF EXISTS {db_3s_name}")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
