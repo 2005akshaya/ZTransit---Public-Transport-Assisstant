@@ -2,8 +2,13 @@ import { Pool, type QueryResult, type QueryResultRow } from 'pg';
 import { env } from '../config/env.js';
 import { logger } from '../common/logger.js';
 
+const requiresSsl =
+  env.DATABASE_URL.includes('sslmode=require') ||
+  (!env.DATABASE_URL.includes('127.0.0.1') && !env.DATABASE_URL.includes('localhost'));
+
 export const pool = new Pool({
   connectionString: env.DATABASE_URL,
+  ssl: requiresSsl ? { rejectUnauthorized: false } : undefined,
   max: 20,
   idleTimeoutMillis: 30_000,
   connectionTimeoutMillis: 8_000,
