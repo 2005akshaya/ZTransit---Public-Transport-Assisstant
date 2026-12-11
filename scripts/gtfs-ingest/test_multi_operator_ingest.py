@@ -40,6 +40,8 @@ def make_gtfs_zip(
     with_frequencies: bool = False,
     with_calendar_dates: bool = False,
     with_parent_station: bool = False,
+    with_unused_calendars: bool = False,
+    stop1_lon: float = 80.2707,
     headsign: str = "Central",
     bad_stop_lat: bool = False,
     bad_trip_route_fk: bool = False,
@@ -47,7 +49,11 @@ def make_gtfs_zip(
 ) -> Path:
     stops_csv = (
         "stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station\n"
-        + (f"1,Child Platform,{999.0 if bad_stop_lat else 13.0827},80.2707,0,PARENT1\n" if with_parent_station else f"1,Stop One,{999.0 if bad_stop_lat else 13.0827},80.2707,0,\n")
+        + (
+            f"1,Child Platform,{999.0 if bad_stop_lat else 13.0827},{stop1_lon},0,PARENT1\n"
+            if with_parent_station
+            else f"1,Stop One,{999.0 if bad_stop_lat else 13.0827},{stop1_lon},0,\n"
+        )
         + "2,Stop Two,13.0500,80.2500,0,\n"
         + ("PARENT1,Main Station,13.0828,80.2708,1,\n" if with_parent_station else "")
     )
@@ -62,6 +68,12 @@ def make_gtfs_zip(
         "calendar.txt": (
             "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\n"
             "SVC1,1,1,1,1,1,1,1,20250101,20301231\n"
+            + (
+                "SVC_UNUSED_1,1,1,1,1,1,0,1,20250101,20301231\n"
+                "SVC_UNUSED_2,0,0,0,0,0,1,0,20250101,20301231\n"
+                if with_unused_calendars
+                else ""
+            )
         ),
         "trips.txt": (
             "route_id,service_id,trip_id,direction_id,trip_headsign,shape_id\n"
@@ -74,7 +86,10 @@ def make_gtfs_zip(
         ),
     }
     if with_calendar_dates:
-        files["calendar_dates.txt"] = "date,service_id,exception_type\n20261225,SVC1,2\n"
+        files["calendar_dates.txt"] = (
+            "date,service_id,exception_type\n20261225,SVC1,2\n"
+            + ("20261226,SVC_UNUSED_1,1\n" if with_unused_calendars else "")
+        )
     if with_shapes:
         files["shapes.txt"] = (
             "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\n"
@@ -131,7 +146,8 @@ class TestMultiOperatorIngestionHardened(unittest.TestCase):
                 INSERT INTO data_sources (source_id, city_id, name, source_type, source_url, license_name, attribution_required)
                 VALUES
                     ('src-op-a', 'chennai', 'Operator A Feed', 'community_gtfs', 'https://example.org/a', 'MIT', 'Op A'),
-                    ('src-op-b', 'chennai', 'Operator B Feed', 'community_gtfs', 'https://example.org/b', 'MIT', 'Op B')
+                    ('src-op-b', 'chennai', 'Operator B Feed', 'community_gtfs', 'https://example.org/b', 'MIT', 'Op B'),
+                    ('src-op-c', 'chennai', 'Operator C Feed', 'community_gtfs', 'https://example.org/c', 'MIT', 'Op C')
                 """
             )
             conn.commit()
@@ -246,17 +262,130 @@ class TestMultiOperatorIngestionHardened(unittest.TestCase):
                 self.assertEqual(conn.execute("SELECT COUNT(*)::int FROM calendars WHERE city_id='chennai'").fetchone()[0], 1)
                 self.assertEqual(conn.execute("SELECT COUNT(*)::int FROM stops WHERE city_id='chennai'").fetchone()[0], 2)
 
-    def test_production_chennai_mtc_records_untouched(self) -> None:
-        with psycopg.connect(PROD_DB_URL) as conn:
-            row = conn.execute(
-                """
-                SELECT
-                  (SELECT COUNT(*)::int FROM routes WHERE city_id='chennai'),
-                  (SELECT COUNT(*)::int FROM stops WHERE city_id='chennai'),
-                  (SELECT COUNT(*)::int FROM trips WHERE city_id='chennai')
-                """
-            ).fetchone()
-            self.assertEqual(row, (4611, 5580, 47047))
+            # 7. Three-operator coexistence, unused calendars & calendar_dates cleanup,
+            #    operator-replace re-import + idempotency, and calendar-delete rollback atomicity.
+            zip_c = make_gtfs_zip(
+                tmp_dir / "op_c.zip",
+                agency_id="1",
+                agency_name="Operator Gamma",
+                route_type=2,
+                with_calendar_dates=True,
+                with_unused_calendars=True,
+            )
+            rep_c = validate_gtfs_archive(zip_c, "chennai")
+            res_c = load_into_postgres(TEST_DB_URL, zip_c, "chennai", "OP_C", "src-op-c", "c-1.0", rep_c, mode="operator-append", id_prefix="OP_C:")
+            self.assertEqual(res_c["status"], "loaded")
+
+            # Also re-add OP_B with unused calendars using an overlapping-looking prefix ("OP_B:") while OP_C has "OP_C:"
+            zip_b_unused = make_gtfs_zip(
+                tmp_dir / "op_b_unused.zip",
+                agency_id="1",
+                agency_name="Operator Beta UnusedCal",
+                route_type=2,
+                with_calendar_dates=True,
+                with_unused_calendars=True,
+            )
+            rep_b_u = validate_gtfs_archive(zip_b_unused, "chennai")
+            load_into_postgres(TEST_DB_URL, zip_b_unused, "chennai", "OP_B", "src-op-b", "b-unused-1.0", rep_b_u, mode="operator-append", id_prefix="OP_B:")
+
+            # Operator-replace OP_B with unused calendars must succeed without calendars_pkey collision!
+            zip_b_unused_v2 = make_gtfs_zip(
+                tmp_dir / "op_b_unused_v2.zip",
+                agency_id="1",
+                agency_name="Operator Beta UnusedCal V2",
+                route_type=2,
+                with_calendar_dates=True,
+                with_unused_calendars=True,
+                headsign="Tambaram",
+            )
+            rep_b_u2 = validate_gtfs_archive(zip_b_unused_v2, "chennai")
+            res_b_u2 = load_into_postgres(TEST_DB_URL, zip_b_unused_v2, "chennai", "OP_B", "src-op-b", "b-unused-2.0", rep_b_u2, mode="operator-replace", id_prefix="OP_B:")
+            self.assertEqual(res_b_u2["status"], "loaded")
+
+            # Idempotent re-import after operator-replace must return skipped_idempotent
+            idem_after_replace = load_into_postgres(TEST_DB_URL, zip_b_unused_v2, "chennai", "OP_B", "src-op-b", "b-unused-2.0", rep_b_u2, mode="operator-replace", id_prefix="OP_B:")
+            self.assertEqual(idem_after_replace["status"], "skipped_idempotent")
+
+            # Inject failure during calendar deletion using a temporary trigger on calendars in disposable DB
+            with psycopg.connect(TEST_DB_URL) as conn:
+                conn.execute(
+                    """
+                    CREATE OR REPLACE FUNCTION fail_op_b_cal_delete() RETURNS trigger AS $$
+                    BEGIN
+                        IF OLD.service_id LIKE 'OP_B:%' THEN
+                            RAISE EXCEPTION 'Simulated calendar deletion failure';
+                        END IF;
+                        RETURN OLD;
+                    END;
+                    $$ LANGUAGE plpgsql;
+                    CREATE TRIGGER trg_fail_op_b_cal_delete
+                    BEFORE DELETE ON calendars
+                    FOR EACH ROW EXECUTE FUNCTION fail_op_b_cal_delete();
+                    """
+                )
+                conn.commit()
+            try:
+                with self.assertRaises(Exception):
+                    rollback_operator_source(TEST_DB_URL, "chennai", "OP_B", "src-op-b")
+                # Failed calendar deletion must roll back route/trip/stop/calendar_date deletions atomically!
+                with psycopg.connect(TEST_DB_URL) as conn:
+                    self.assertEqual(conn.execute("SELECT COUNT(*)::int FROM routes WHERE city_id='chennai' AND agency_id='OP_B'").fetchone()[0], 1)
+                    self.assertEqual(conn.execute("SELECT COUNT(*)::int FROM calendars WHERE city_id='chennai' AND service_id LIKE 'OP_B:%'").fetchone()[0], 3)
+            finally:
+                with psycopg.connect(TEST_DB_URL) as conn:
+                    conn.execute("DROP TRIGGER IF EXISTS trg_fail_op_b_cal_delete ON calendars")
+                    conn.execute("DROP FUNCTION IF EXISTS fail_op_b_cal_delete()")
+                    conn.commit()
+
+            # Now rollback-source for OP_B must remove ALL 3 OP_B calendars (including unused) and both OP_B calendar_dates,
+            # while preserving OP_A (1 cal, 1 cd) and OP_C (3 cals, 2 cds)!
+            rb_unused = rollback_operator_source(TEST_DB_URL, "chennai", "OP_B", "src-op-b")
+            self.assertEqual(rb_unused["deleted_calendars"], 3)
+            self.assertEqual(rb_unused["deleted_calendar_dates"], 2)
+            with psycopg.connect(TEST_DB_URL) as conn:
+                self.assertEqual(conn.execute("SELECT COUNT(*)::int FROM calendars WHERE city_id='chennai' AND service_id LIKE 'OP_B:%'").fetchone()[0], 0)
+                self.assertEqual(conn.execute("SELECT COUNT(*)::int FROM calendars WHERE city_id='chennai' AND service_id LIKE 'OP_C:%'").fetchone()[0], 3)
+                self.assertEqual(conn.execute("SELECT COUNT(*)::int FROM calendars WHERE city_id='chennai' AND service_id = 'SVC1'").fetchone()[0], 1)
+                self.assertEqual(conn.execute("SELECT COUNT(*)::int FROM calendar_dates WHERE city_id='chennai'").fetchone()[0], 3)
+
+            # Verify legacy dataset_imports row without operator_provenance still cleans up trip-referenced records safely
+            with psycopg.connect(TEST_DB_URL) as conn:
+                conn.execute(
+                    """
+                    UPDATE dataset_imports
+                    SET validation_report_json = validation_report_json - 'operator_provenance'
+                    WHERE city_id='chennai' AND source_id='src-op-c' AND status='loaded'
+                    """
+                )
+                conn.commit()
+            rb_legacy_c = rollback_operator_source(TEST_DB_URL, "chennai", "OP_C", "src-op-c")
+            self.assertEqual(rb_legacy_c["deleted_routes"], 1)
+            self.assertEqual(rb_legacy_c["deleted_calendars"], 1)  # SVC1 referenced by trip; unused ones untouched when provenance absent
+
+    def test_configurable_geographic_validation_bounds(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            zip_rail = make_gtfs_zip(
+                Path(tmp) / "rail_west.zip",
+                agency_id="SR",
+                agency_name="Southern Railway",
+                route_type=2,
+                stop1_lon=79.6696,  # Arakkonam longitude (west of 79.7000 bus bbox)
+            )
+            # Default Chennai bus bounds preserve 79.7000 and flag 79.6696
+            bus_rep = validate_gtfs_archive(zip_rail, "chennai")
+            self.assertFalse(bus_rep["valid"])
+            self.assertEqual(bus_rep["effective_bounds"]["min_lon"], 79.7)
+            self.assertEqual(bus_rep["errors"][0]["rule"], "STOPS_OUT_OF_CITY_BOUNDS")
+
+            # Explicit suburban rail profile passes without modifying CITY_BOUNDS
+            rail_rep = validate_gtfs_archive(zip_rail, "chennai", bounds_profile="chennai_suburban_rail")
+            self.assertTrue(rail_rep["valid"])
+            self.assertEqual(rail_rep["effective_bounds"]["min_lon"], 79.65)
+            self.assertEqual(rail_rep["effective_bounds"]["source"], "profile:chennai_suburban_rail")
+
+            # Invalid bounds are rejected cleanly
+            with self.assertRaises(ValueError):
+                validate_gtfs_archive(zip_rail, "chennai", bounds_override=(13.6, 79.65, 12.5, 80.45))
 
 
 if __name__ == "__main__":

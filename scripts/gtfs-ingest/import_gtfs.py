@@ -40,7 +40,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from validate_gtfs import parse_gtfs_time_secs, read_csv_rows, validate_gtfs_archive
+from validate_gtfs import (
+    VALIDATION_BOUNDS_PROFILES,
+    parse_bounds_arg,
+    parse_gtfs_time_secs,
+    read_csv_rows,
+    validate_gtfs_archive,
+)
 
 
 def ns_id(raw_id: str | None, prefix: str) -> str | None:
@@ -171,8 +177,32 @@ def _delete_operator_data(
     route_ids = [r[0] for r in cur.fetchall()]
 
     trip_ids: list[str] = []
-    service_ids: list[str] = []
-    shape_ids: list[str] = []
+    service_ids_set: set[str] = set()
+    shape_ids_set: set[str] = set()
+
+    # Collect service_ids & shape_ids recorded in dataset_imports provenance for this exact (city_id, source_id).
+    # This ensures unused calendars/calendar_dates/shapes (with 0 trips) are cleaned up safely
+    # without relying on broad wildcard prefix matching.
+    cur.execute(
+        """
+        SELECT validation_report_json->'operator_provenance'
+        FROM dataset_imports
+        WHERE city_id = %s AND source_id = %s AND status = 'loaded'
+        """,
+        (city_id, source_id),
+    )
+    for (prov,) in cur.fetchall():
+        if isinstance(prov, dict) and prov.get("operator_id") in (None, agency_id):
+            raw_sids = prov.get("service_ids")
+            if isinstance(raw_sids, list):
+                for sid in raw_sids:
+                    if isinstance(sid, str) and sid:
+                        service_ids_set.add(sid)
+            raw_shids = prov.get("shape_ids")
+            if isinstance(raw_shids, list):
+                for shid in raw_shids:
+                    if isinstance(shid, str) and shid:
+                        shape_ids_set.add(shid)
 
     if route_ids:
         cur.execute(
@@ -181,8 +211,13 @@ def _delete_operator_data(
         )
         rows = cur.fetchall()
         trip_ids = [r[0] for r in rows]
-        service_ids = list({r[1] for r in rows if r[1]})
-        shape_ids = list({r[2] for r in rows if r[2]})
+        service_ids_set.update(r[1] for r in rows if r[1])
+        shape_ids_set.update(r[2] for r in rows if r[2])
+
+    service_ids = sorted(service_ids_set)
+    shape_ids = sorted(shape_ids_set)
+
+    if route_ids:
 
         cur.execute(
             "DELETE FROM route_patterns WHERE city_id = %s AND route_id = ANY(%s)",
@@ -228,6 +263,8 @@ def _delete_operator_data(
             """,
             (city_id, shape_ids),
         )
+    deleted_calendar_dates = 0
+    deleted_calendars = 0
     if service_ids:
         cur.execute(
             """
@@ -239,6 +276,7 @@ def _delete_operator_data(
             """,
             (city_id, service_ids),
         )
+        deleted_calendar_dates = cur.rowcount or 0
         cur.execute(
             """
             DELETE FROM calendars c
@@ -249,6 +287,7 @@ def _delete_operator_data(
             """,
             (city_id, service_ids),
         )
+        deleted_calendars = cur.rowcount or 0
 
     # Delete stops scoped to this operator's source_id (only if not used in remaining stop_times)
     cur.execute(
@@ -274,6 +313,8 @@ def _delete_operator_data(
     return {
         "deleted_routes": len(route_ids),
         "deleted_trips": len(trip_ids),
+        "deleted_calendar_dates": deleted_calendar_dates,
+        "deleted_calendars": deleted_calendars,
     }
 
 
@@ -733,6 +774,26 @@ def load_into_postgres(
                             "UPDATE dataset_imports SET status = 'superseded' WHERE city_id = %s AND source_id = %s AND status = 'loaded'",
                             (city_id, source_id),
                         )
+                    imported_service_ids: set[str] = set()
+                    for c in calendars:
+                        ns_sid = ns_id(c["service_id"], id_prefix)
+                        if ns_sid:
+                            imported_service_ids.add(ns_sid)
+                    for cd in calendar_dates:
+                        ns_sid = ns_id(cd["service_id"], id_prefix)
+                        if ns_sid:
+                            imported_service_ids.add(ns_sid)
+                    imported_shape_ids = sorted({s["shape_id"] for s in shapes if s.get("shape_id")})
+
+                    stored_report = dict(report)
+                    stored_report["operator_provenance"] = {
+                        "operator_id": operator_id,
+                        "source_id": source_id,
+                        "id_prefix": id_prefix,
+                        "service_ids": sorted(imported_service_ids),
+                        "shape_ids": imported_shape_ids,
+                    }
+
                     cur.execute(
                         """
                         INSERT INTO dataset_imports (
@@ -750,7 +811,7 @@ def load_into_postgres(
                             json.dumps(report["row_counts"]),
                             report["errors_count"],
                             report["warnings_count"],
-                            json.dumps(report),
+                            json.dumps(stored_report),
                         ),
                     )
 
@@ -782,6 +843,15 @@ def main() -> None:
     parser.add_argument("--dry-run", action="store_true", help="Validate & compute plans without DB write")
     parser.add_argument("--inspect", action="store_true", help="Inspect current operators & imports for --city")
     parser.add_argument("--rollback-source", action="store_true", help="Remove/supersede a single operator source")
+    parser.add_argument(
+        "--bounds-profile",
+        choices=sorted(VALIDATION_BOUNDS_PROFILES.keys()),
+        help="Optional named validation bounding-box profile (does not modify CITY_BOUNDS)",
+    )
+    parser.add_argument(
+        "--bounds",
+        help="Optional explicit validation bounding box 'min_lat,min_lon,max_lat,max_lon'",
+    )
     parser.add_argument("--out", help="Optional path to save dry-run plan JSON")
     args = parser.parse_args()
 
@@ -807,7 +877,13 @@ def main() -> None:
         sys.exit(2)
 
     zip_path = Path(args.zip)
-    report = validate_gtfs_archive(zip_path, args.city)
+    bounds_override = parse_bounds_arg(args.bounds) if args.bounds else None
+    report = validate_gtfs_archive(
+        zip_path,
+        args.city,
+        bounds_override=bounds_override,
+        bounds_profile=args.bounds_profile,
+    )
     if not report["valid"]:
         print(json.dumps(report, indent=2), file=sys.stderr)
         print("ABORTING IMPORT: GTFS validation failed.", file=sys.stderr)

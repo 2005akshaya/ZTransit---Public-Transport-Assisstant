@@ -42,6 +42,12 @@ CITY_BOUNDS: dict[str, tuple[float, float, float, float]] = {
     "tamilnadu": (8.0000, 76.2000, 13.6500, 80.4500),
 }
 
+# Explicit opt-in validation profiles for regional/suburban feeds without altering
+# default city bus boundaries in CITY_BOUNDS.
+VALIDATION_BOUNDS_PROFILES: dict[str, tuple[float, float, float, float]] = {
+    "chennai_suburban_rail": (12.5000, 79.6500, 13.6000, 80.4500),
+}
+
 GTFS_TIME_RE = re.compile(r"^(\d{1,3}):([0-5]\d):([0-5]\d)$")
 
 REQUIRED_FILES = ("agency.txt", "routes.txt", "stops.txt", "trips.txt", "stop_times.txt")
@@ -79,12 +85,66 @@ def read_csv_rows(zf: zipfile.ZipFile, filename: str) -> list[dict[str, str]]:
         return list(csv.DictReader(io.TextIOWrapper(f, encoding="utf-8-sig")))
 
 
-def validate_gtfs_archive(zip_path: Path, city_id: str) -> dict[str, Any]:
+def parse_bounds_arg(raw: str) -> tuple[float, float, float, float]:
+    """Parse and validate a 'min_lat,min_lon,max_lat,max_lon' string."""
+    parts = [p.strip() for p in raw.split(",")]
+    if len(parts) != 4:
+        raise ValueError(f"Expected 4 comma-separated floats for bounds, got: {raw!r}")
+    vals = tuple(float(p) for p in parts)
+    validate_bounds_tuple(vals)  # type: ignore[arg-type]
+    return vals  # type: ignore[return-value]
+
+
+def validate_bounds_tuple(bounds: tuple[float, float, float, float]) -> None:
+    """Ensure geographic bounding box coordinates are finite and ordered."""
+    if len(bounds) != 4:
+        raise ValueError("Bounds must have 4 coordinates: (min_lat, min_lon, max_lat, max_lon)")
+    min_lat, min_lon, max_lat, max_lon = bounds
+    for v in bounds:
+        if not math.isfinite(v):
+            raise ValueError(f"Non-finite bound coordinate: {v}")
+    if not (-90.0 <= min_lat < max_lat <= 90.0):
+        raise ValueError(f"Invalid latitude bounds: min_lat={min_lat}, max_lat={max_lat}")
+    if not (-180.0 <= min_lon < max_lon <= 180.0):
+        raise ValueError(f"Invalid longitude bounds: min_lon={min_lon}, max_lon={max_lon}")
+
+
+def resolve_validation_bounds(
+    city_id: str,
+    bounds_override: tuple[float, float, float, float] | None = None,
+    bounds_profile: str | None = None,
+) -> tuple[tuple[float, float, float, float] | None, str]:
+    """Resolve effective validation bounds without mutating CITY_BOUNDS."""
+    if bounds_override is not None and bounds_profile is not None:
+        raise ValueError("Specify at most one of bounds_override or bounds_profile.")
+    if bounds_override is not None:
+        validate_bounds_tuple(bounds_override)
+        return bounds_override, "custom_override"
+    if bounds_profile is not None:
+        if bounds_profile not in VALIDATION_BOUNDS_PROFILES:
+            raise ValueError(
+                f"Unknown bounds profile {bounds_profile!r}. "
+                f"Available: {', '.join(sorted(VALIDATION_BOUNDS_PROFILES))}"
+            )
+        prof = VALIDATION_BOUNDS_PROFILES[bounds_profile]
+        validate_bounds_tuple(prof)
+        return prof, f"profile:{bounds_profile}"
+    return CITY_BOUNDS.get(city_id), f"city_default:{city_id}"
+
+
+def validate_gtfs_archive(
+    zip_path: Path,
+    city_id: str,
+    bounds_override: tuple[float, float, float, float] | None = None,
+    bounds_profile: str | None = None,
+) -> dict[str, Any]:
     """Run comprehensive GTFS structural, spatial, temporal, and duplicate checks."""
     if not zip_path.exists():
         raise FileNotFoundError(f"GTFS archive not found: {zip_path}")
 
-    bounds = CITY_BOUNDS.get(city_id)
+    bounds, bounds_source = resolve_validation_bounds(
+        city_id, bounds_override=bounds_override, bounds_profile=bounds_profile
+    )
     errors: list[dict[str, Any]] = []
     warnings: list[dict[str, Any]] = []
 
@@ -348,6 +408,17 @@ def validate_gtfs_archive(zip_path: Path, city_id: str) -> dict[str, Any]:
             "valid": len(errors) == 0,
             "validated_at_utc": datetime.now(timezone.utc).isoformat(),
             "city_id": city_id,
+            "effective_bounds": (
+                {
+                    "source": bounds_source,
+                    "min_lat": bounds[0],
+                    "min_lon": bounds[1],
+                    "max_lat": bounds[2],
+                    "max_lon": bounds[3],
+                }
+                if bounds is not None
+                else {"source": bounds_source}
+            ),
             "zip_path": str(zip_path),
             "sha256": sha256_file(zip_path),
             "optional_files_present": optional_present,
@@ -372,10 +443,25 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Validate a GTFS archive for ZTransit ingestion.")
     parser.add_argument("--zip", required=True, help="Path to GTFS .zip archive")
     parser.add_argument("--city", required=True, help="Target city_id (e.g. chennai)")
+    parser.add_argument(
+        "--bounds-profile",
+        choices=sorted(VALIDATION_BOUNDS_PROFILES.keys()),
+        help="Optional named bounding-box profile (does not modify CITY_BOUNDS)",
+    )
+    parser.add_argument(
+        "--bounds",
+        help="Optional explicit bounding box 'min_lat,min_lon,max_lat,max_lon'",
+    )
     parser.add_argument("--out", help="Optional path to write JSON validation report")
     args = parser.parse_args()
 
-    report = validate_gtfs_archive(Path(args.zip), args.city)
+    bounds_override = parse_bounds_arg(args.bounds) if args.bounds else None
+    report = validate_gtfs_archive(
+        Path(args.zip),
+        args.city,
+        bounds_override=bounds_override,
+        bounds_profile=args.bounds_profile,
+    )
     rendered = json.dumps(report, indent=2, ensure_ascii=False)
     if args.out:
         out_path = Path(args.out)
