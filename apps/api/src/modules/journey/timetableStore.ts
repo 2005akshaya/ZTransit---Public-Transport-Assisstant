@@ -1,4 +1,4 @@
-import { dbQuery, pool } from '../../db/pool.js';
+import { pool } from '../../db/pool.js';
 import { logger } from '../../common/logger.js';
 import {
   WALK_DETOUR_FACTOR,
@@ -41,12 +41,17 @@ async function loadSnapshotFromPostgres(cityId: string): Promise<TimetableSnapsh
   const t0 = performance.now();
   logger.info({ cityId }, 'Hydrating in-memory RAPTOR timetable snapshot from PostgreSQL');
 
-  const [stopsRes, calRes, calDatesRes, patternsRes, transfersRes] = await Promise.all([
-    dbQuery<SnapshotStop>(
+  const client = await pool.connect();
+  let tripCount = 0;
+  try {
+    await client.query("SET work_mem = '128MB'");
+    await client.query('SET statement_timeout = 60000');
+
+    const stopsRes = await client.query<SnapshotStop>(
       'SELECT stop_id, stop_name, stop_lat, stop_lon FROM stops WHERE city_id = $1',
       [cityId],
-    ),
-    dbQuery<{
+    );
+    const calRes = await client.query<{
       service_id: string;
       monday: boolean;
       tuesday: boolean;
@@ -60,16 +65,16 @@ async function loadSnapshotFromPostgres(cityId: string): Promise<TimetableSnapsh
     }>(
       'SELECT service_id, monday, tuesday, wednesday, thursday, friday, saturday, sunday, start_date, end_date FROM calendars WHERE city_id = $1',
       [cityId],
-    ),
-    dbQuery<{
+    );
+    const calDatesRes = await client.query<{
       service_id: string;
       service_date: Date;
       exception_type: number;
     }>(
       'SELECT service_id, service_date, exception_type FROM calendar_dates WHERE city_id = $1',
       [cityId],
-    ),
-    dbQuery<{
+    );
+    const patternsRes = await client.query<{
       pattern_id: string;
       route_id: string;
       route_short_name: string;
@@ -86,8 +91,8 @@ async function loadSnapshotFromPostgres(cityId: string): Promise<TimetableSnapsh
       WHERE rp.city_id = $1
       `,
       [cityId],
-    ),
-    dbQuery<{
+    );
+    const transfersRes = await client.query<{
       from_stop_id: string;
       to_stop_id: string;
       straight_m: number;
@@ -105,68 +110,62 @@ async function loadSnapshotFromPostgres(cityId: string): Promise<TimetableSnapsh
       WHERE s1.city_id = $1
       `,
       [cityId],
-    ),
-  ]);
+    );
 
-  const stops_by_id = new Map<string, SnapshotStop>();
-  for (const s of stopsRes.rows) {
-    stops_by_id.set(s.stop_id, s);
-  }
-
-  const calendars: SnapshotCalendar[] = calRes.rows.map((c) => {
-    let mask = 0;
-    if (c.monday) mask |= 1 << 0;
-    if (c.tuesday) mask |= 1 << 1;
-    if (c.wednesday) mask |= 1 << 2;
-    if (c.thursday) mask |= 1 << 3;
-    if (c.friday) mask |= 1 << 4;
-    if (c.saturday) mask |= 1 << 5;
-    if (c.sunday) mask |= 1 << 6;
-    return {
-      service_id: c.service_id,
-      weekday_mask: mask,
-      start_date: c.start_date.toISOString().slice(0, 10),
-      end_date: c.end_date.toISOString().slice(0, 10),
-    };
-  });
-
-  const calendar_dates: SnapshotCalendarDate[] = calDatesRes.rows.map((cd) => ({
-    service_id: cd.service_id,
-    service_date: cd.service_date.toISOString().slice(0, 10),
-    exception_type: cd.exception_type === 2 ? 2 : 1,
-  }));
-
-  // Map (route_id, direction_id, joined_stop_ids) -> pattern_idx
-  const patterns: SnapshotPattern[] = [];
-  const patterns_by_stop = new Map<string, Array<{ pattern_idx: number; stop_pos: number }>>();
-  const patternLookup = new Map<string, number>();
-
-  for (let i = 0; i < patternsRes.rows.length; i++) {
-    const p = patternsRes.rows[i];
-    patterns.push({
-      pattern_id: p.pattern_id,
-      route_id: p.route_id,
-      route_short_name: p.route_short_name,
-      route_long_name: p.route_long_name,
-      direction_id: p.direction_id,
-      stop_ids: p.ordered_stop_ids,
-      trips: [],
-    });
-    patternLookup.set(`${p.route_id}|${p.direction_id}|${p.ordered_stop_ids.join(',')}`, i);
-    for (let pos = 0; pos < p.ordered_stop_ids.length; pos++) {
-      const sid = p.ordered_stop_ids[pos];
-      const list = patterns_by_stop.get(sid) ?? [];
-      list.push({ pattern_idx: i, stop_pos: pos });
-      patterns_by_stop.set(sid, list);
+    const stops_by_id = new Map<string, SnapshotStop>();
+    for (const s of stopsRes.rows) {
+      stops_by_id.set(s.stop_id, s);
     }
-  }
 
-  // Load all trips and their stop_times aggregated per trip_id (~47k rows instead of 1.36M rows)
-  const client = await pool.connect();
-  let tripCount = 0;
-  try {
-    await client.query("SET work_mem = '128MB'");
-    await client.query('SET statement_timeout = 60000');
+    const calendars: SnapshotCalendar[] = calRes.rows.map((c) => {
+      let mask = 0;
+      if (c.monday) mask |= 1 << 0;
+      if (c.tuesday) mask |= 1 << 1;
+      if (c.wednesday) mask |= 1 << 2;
+      if (c.thursday) mask |= 1 << 3;
+      if (c.friday) mask |= 1 << 4;
+      if (c.saturday) mask |= 1 << 5;
+      if (c.sunday) mask |= 1 << 6;
+      return {
+        service_id: c.service_id,
+        weekday_mask: mask,
+        start_date: c.start_date.toISOString().slice(0, 10),
+        end_date: c.end_date.toISOString().slice(0, 10),
+      };
+    });
+
+    const calendar_dates: SnapshotCalendarDate[] = calDatesRes.rows.map((cd) => ({
+      service_id: cd.service_id,
+      service_date: cd.service_date.toISOString().slice(0, 10),
+      exception_type: cd.exception_type === 2 ? 2 : 1,
+    }));
+
+    // Map (route_id, direction_id, joined_stop_ids) -> pattern_idx
+    const patterns: SnapshotPattern[] = [];
+    const patterns_by_stop = new Map<string, Array<{ pattern_idx: number; stop_pos: number }>>();
+    const patternLookup = new Map<string, number>();
+
+    for (let i = 0; i < patternsRes.rows.length; i++) {
+      const p = patternsRes.rows[i];
+      patterns.push({
+        pattern_id: p.pattern_id,
+        route_id: p.route_id,
+        route_short_name: p.route_short_name,
+        route_long_name: p.route_long_name,
+        direction_id: p.direction_id,
+        stop_ids: p.ordered_stop_ids,
+        trips: [],
+      });
+      patternLookup.set(`${p.route_id}|${p.direction_id}|${p.ordered_stop_ids.join(',')}`, i);
+      for (let pos = 0; pos < p.ordered_stop_ids.length; pos++) {
+        const sid = p.ordered_stop_ids[pos];
+        const list = patterns_by_stop.get(sid) ?? [];
+        list.push({ pattern_idx: i, stop_pos: pos });
+        patterns_by_stop.set(sid, list);
+      }
+    }
+
+    // Load all trips and their stop_times aggregated per trip_id (~47k rows instead of 1.36M rows)
     const tripsMetaRes = await client.query<{
       trip_id: string;
       route_id: string;
@@ -212,45 +211,47 @@ async function loadSnapshotFromPostgres(cityId: string): Promise<TimetableSnapsh
         departure_secs: Int32Array.from(row.deps),
       });
     }
+
+    for (const p of patterns) {
+      p.trips.sort((a, b) => (a.departure_secs[0] ?? 0) - (b.departure_secs[0] ?? 0));
+    }
+
+    const transfers_by_stop = new Map<string, TransferEdge[]>();
+    for (const tr of transfersRes.rows) {
+      const walk_meters = Math.round(tr.straight_m * WALK_DETOUR_FACTOR);
+      const walk_seconds = Math.max(30, Math.round(walk_meters / WALK_SPEED_MPS));
+      const list = transfers_by_stop.get(tr.from_stop_id) ?? [];
+      list.push({ to_stop_id: tr.to_stop_id, walk_meters, walk_seconds });
+      transfers_by_stop.set(tr.from_stop_id, list);
+    }
+
+    const snapshot: TimetableSnapshot = {
+      city_id: cityId,
+      loaded_at: new Date().toISOString(),
+      stops_by_id,
+      patterns,
+      patterns_by_stop,
+      calendars,
+      calendar_dates,
+      transfers_by_stop,
+    };
+
+    SNAPSHOT_CACHE.set(cityId, snapshot);
+    const elapsedMs = Math.round(performance.now() - t0);
+    logger.info(
+      {
+        cityId,
+        stops: stops_by_id.size,
+        patterns: patterns.length,
+        trips: tripCount,
+        elapsedMs,
+      },
+      'RAPTOR timetable snapshot hydrated',
+    );
+    return snapshot;
   } finally {
+    await client.query('RESET work_mem').catch(() => {});
+    await client.query('RESET statement_timeout').catch(() => {});
     client.release();
   }
-
-  for (const p of patterns) {
-    p.trips.sort((a, b) => (a.departure_secs[0] ?? 0) - (b.departure_secs[0] ?? 0));
-  }
-
-  const transfers_by_stop = new Map<string, TransferEdge[]>();
-  for (const tr of transfersRes.rows) {
-    const walk_meters = Math.round(tr.straight_m * WALK_DETOUR_FACTOR);
-    const walk_seconds = Math.max(30, Math.round(walk_meters / WALK_SPEED_MPS));
-    const list = transfers_by_stop.get(tr.from_stop_id) ?? [];
-    list.push({ to_stop_id: tr.to_stop_id, walk_meters, walk_seconds });
-    transfers_by_stop.set(tr.from_stop_id, list);
-  }
-
-  const snapshot: TimetableSnapshot = {
-    city_id: cityId,
-    loaded_at: new Date().toISOString(),
-    stops_by_id,
-    patterns,
-    patterns_by_stop,
-    calendars,
-    calendar_dates,
-    transfers_by_stop,
-  };
-
-  SNAPSHOT_CACHE.set(cityId, snapshot);
-  const elapsedMs = Math.round(performance.now() - t0);
-  logger.info(
-    {
-      cityId,
-      stops: stops_by_id.size,
-      patterns: patterns.length,
-      trips: tripCount,
-      elapsedMs,
-    },
-    'RAPTOR timetable snapshot hydrated',
-  );
-  return snapshot;
 }

@@ -22,8 +22,14 @@ export class ApiClientError extends Error {
   }
 }
 
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
+
+function apiUrl(path: string): string {
+  return `${API_BASE_URL}${path}`;
+}
+
 async function requestJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
+  const res = await fetch(apiUrl(url));
   const json = (await res.json()) as T | ApiErrorBody;
   if (!res.ok) {
     const errBody = json as ApiErrorBody;
@@ -159,7 +165,9 @@ export const api = {
   },
 
   getVehicleLocation: async (vehicleId: string): Promise<VehicleLocationResponse> => {
-    const res = await fetch(`/api/vehicles/${encodeURIComponent(vehicleId)}/location?city=chennai`);
+    const res = await fetch(
+      apiUrl(`/api/vehicles/${encodeURIComponent(vehicleId)}/location?city=chennai`),
+    );
     const json = (await res.json()) as { data?: VehicleLocationResponse } & ApiErrorBody;
     if (json.data) return json.data;
     throw new ApiClientError(
