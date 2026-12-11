@@ -98,22 +98,55 @@ export function RouteDetailsPage() {
             </h1>
             {detail && <p className="text-sm text-slate-600">{detail.route_long_name}</p>}
           </div>
-          {detail && (
-            <div className="flex items-center gap-2">
-              <ProvenanceBadge provenance={detail.provenance} />
-              <Link
-                to={`/schedules/route/${detail.route_id}`}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-700"
-              >
-                <Calendar className="h-3.5 w-3.5" />
-                View Departures
-              </Link>
-            </div>
-          )}
+          {detail && (() => {
+            const hasSchedules = detail.availability
+              ? detail.availability.schedule_data
+              : detail.patterns.length > 0;
+            return (
+              <div className="flex flex-wrap items-center gap-2">
+                {hasSchedules ? (
+                  <>
+                    <ProvenanceBadge provenance={detail.provenance} />
+                    <Link
+                      to={`/schedules/route/${detail.route_id}`}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-700"
+                    >
+                      <Calendar className="h-3.5 w-3.5" />
+                      View Departures
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800">
+                      Route Discovery Only — No Timetable Available
+                    </span>
+                    <button
+                      type="button"
+                      disabled
+                      title="No timetable data is available for this route"
+                      className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-xl bg-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-500"
+                    >
+                      <Calendar className="h-3.5 w-3.5" />
+                      View Departures
+                    </button>
+                  </>
+                )}
+              </div>
+            );
+          })()}
         </div>
 
         {loading && <LoadingSpinner label="Loading ordered stop sequence..." />}
         {error && <ErrorBanner message={error} />}
+
+        {!loading && !error && detail && detail.availability?.schedule_data === false && (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+            <p className="font-semibold">Route Discovery Only — No Timetable Available</p>
+            <p className="mt-1 text-xs text-amber-800">
+              This route is registered in the transit catalog for route discovery, but no scheduled trips or stop times are present in the verified static GTFS feed.
+            </p>
+          </div>
+        )}
 
         {!loading && !error && detail && (
           <div className="grid gap-6 lg:grid-cols-[1fr_1.1fr]">
@@ -264,7 +297,13 @@ export function RouteDetailsPage() {
                     <Bus className="h-3.5 w-3.5" />
                     {r.route_short_name}
                   </span>
-                  <ProvenanceBadge provenance={r.provenance} />
+                  {r.availability?.schedule_data === false ? (
+                    <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                      Route Discovery Only — No Timetable Available
+                    </span>
+                  ) : (
+                    <ProvenanceBadge provenance={r.provenance} />
+                  )}
                 </div>
                 <p className="mt-2.5 text-sm font-medium text-slate-800">{r.route_long_name}</p>
               </div>

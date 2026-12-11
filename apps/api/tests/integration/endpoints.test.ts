@@ -50,6 +50,13 @@ describe('ZTransit REST API Integration Tests (Live PostgreSQL + PostGIS + Chenn
     expect(res.body.meta.live_tracking_available).toBe(false);
     expect(res.body.pagination.total).toBeGreaterThan(0);
     expect(res.body.data[0].provenance).toBe('scheduled');
+    expect(res.body.data[0].availability.route_discovery).toBe(true);
+    expect(
+      res.body.data.some(
+        (r: { availability?: { schedule_data: boolean; journey_planning: boolean } }) =>
+          r.availability?.schedule_data && r.availability?.journey_planning,
+      ),
+    ).toBe(true);
     expect(res.body.data[0].route_short_name).toMatch(/21G/i);
   });
 
@@ -57,8 +64,38 @@ describe('ZTransit REST API Integration Tests (Live PostgreSQL + PostGIS + Chenn
     const ok = await request(app).get('/api/routes/18751');
     expect(ok.status).toBe(200);
     expect(ok.body.data.route_short_name).toBe('29A');
+    expect(ok.body.data.availability).toEqual({
+      route_discovery: true,
+      schedule_data: true,
+      journey_planning: true,
+    });
     expect(ok.body.data.patterns.length).toBeGreaterThan(0);
     expect(ok.body.data.patterns[0].stops.length).toBeGreaterThan(5);
+
+    // Zero-trip route (10214 / 23C): discoverable without schedule availability or fabricated departures
+    const zeroSearch = await request(app).get('/api/routes?q=23C&limit=20');
+    expect(zeroSearch.status).toBe(200);
+    const zeroItem = zeroSearch.body.data.find((r: { route_id: string }) => r.route_id === '10214');
+    expect(zeroItem).toBeDefined();
+    expect(zeroItem.provenance).toBe('scheduled');
+    expect(zeroItem.availability).toEqual({
+      route_discovery: true,
+      schedule_data: false,
+      journey_planning: false,
+    });
+
+    const zeroDetail = await request(app).get('/api/routes/10214');
+    expect(zeroDetail.status).toBe(200);
+    expect(zeroDetail.body.data.patterns).toEqual([]);
+    expect(zeroDetail.body.data.availability).toEqual({
+      route_discovery: true,
+      schedule_data: false,
+      journey_planning: false,
+    });
+
+    const zeroDeps = await request(app).get('/api/schedules/route/10214?date=2026-12-12');
+    expect(zeroDeps.status).toBe(200);
+    expect(zeroDeps.body.data.departures ?? zeroDeps.body.data).toEqual([]);
 
     const missing = await request(app).get('/api/routes/nonexistent-route-999');
     expect(missing.status).toBe(404);

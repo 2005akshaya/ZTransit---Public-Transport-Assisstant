@@ -42,6 +42,7 @@ from typing import Any
 
 from validate_gtfs import (
     VALIDATION_BOUNDS_PROFILES,
+    classify_suspicious_service_id,
     parse_bounds_arg,
     parse_gtfs_time_secs,
     read_csv_rows,
@@ -425,6 +426,44 @@ def load_into_postgres(
         valid_shape_ids = {s["shape_id"] for s in shapes}
         patterns = build_route_patterns(zf, trips, prefix=id_prefix, valid_shape_ids=valid_shape_ids)
 
+        # Evaluate service_id safety BEFORE filtering or opening DB mutations
+        trip_referenced_raw_sids = {t.get("service_id", "").strip() for t in trips if t.get("service_id", "").strip()}
+        cd_referenced_raw_sids = {cd.get("service_id", "").strip() for cd in calendar_dates if cd.get("service_id", "").strip()}
+        cal_raw_sids = {c.get("service_id", "").strip() for c in calendars if c.get("service_id", "").strip()}
+
+        blocked_suspicious_sids: list[str] = []
+        skipped_unsafe_service_ids: list[str] = []
+        filtered_calendars: list[dict[str, str]] = []
+        for c in calendars:
+            raw_sid = c.get("service_id", "").strip()
+            reason = classify_suspicious_service_id(raw_sid)
+            if reason is not None:
+                if raw_sid in trip_referenced_raw_sids or raw_sid in cd_referenced_raw_sids:
+                    blocked_suspicious_sids.append(f"{raw_sid} ({reason})")
+                else:
+                    skipped_unsafe_service_ids.append(raw_sid)
+                continue
+            filtered_calendars.append(c)
+
+        filtered_calendar_dates: list[dict[str, str]] = []
+        for cd in calendar_dates:
+            raw_sid = cd.get("service_id", "").strip()
+            reason = classify_suspicious_service_id(raw_sid)
+            if reason is not None:
+                if raw_sid in trip_referenced_raw_sids or raw_sid in cal_raw_sids:
+                    blocked_suspicious_sids.append(f"{raw_sid} ({reason})")
+                else:
+                    if raw_sid not in skipped_unsafe_service_ids:
+                        skipped_unsafe_service_ids.append(raw_sid)
+                continue
+            filtered_calendar_dates.append(cd)
+
+        if blocked_suspicious_sids:
+            raise ValueError(
+                "Import halted: suspicious or unsafe service_id(s) are referenced by trips or calendar_dates: "
+                + ", ".join(sorted(set(blocked_suspicious_sids)))
+            )
+
         with psycopg.connect(database_url) as conn:
             with conn.transaction():
                 with conn.cursor() as cur:
@@ -559,8 +598,8 @@ def load_into_postgres(
                         route_rows,
                     )
 
-                    # 5. Insert calendars & calendar_dates
-                    if calendars:
+                    # 5. Insert calendars & calendar_dates (using filtered safe rows)
+                    if filtered_calendars:
                         cur.executemany(
                             """
                             INSERT INTO calendars (city_id, service_id, monday, tuesday, wednesday, thursday, friday, saturday, sunday, start_date, end_date)
@@ -580,10 +619,10 @@ def load_into_postgres(
                                     c["start_date"],
                                     c["end_date"],
                                 )
-                                for c in calendars
+                                for c in filtered_calendars
                             ],
                         )
-                    if calendar_dates:
+                    if filtered_calendar_dates:
                         cur.executemany(
                             """
                             INSERT INTO calendar_dates (city_id, service_id, service_date, exception_type)
@@ -591,7 +630,7 @@ def load_into_postgres(
                             """,
                             [
                                 (city_id, ns_id(cd["service_id"], id_prefix), cd["date"], int(cd["exception_type"]))
-                                for cd in calendar_dates
+                                for cd in filtered_calendar_dates
                             ],
                         )
 
@@ -775,11 +814,11 @@ def load_into_postgres(
                             (city_id, source_id),
                         )
                     imported_service_ids: set[str] = set()
-                    for c in calendars:
+                    for c in filtered_calendars:
                         ns_sid = ns_id(c["service_id"], id_prefix)
                         if ns_sid:
                             imported_service_ids.add(ns_sid)
-                    for cd in calendar_dates:
+                    for cd in filtered_calendar_dates:
                         ns_sid = ns_id(cd["service_id"], id_prefix)
                         if ns_sid:
                             imported_service_ids.add(ns_sid)
@@ -823,6 +862,7 @@ def load_into_postgres(
         "dataset_version": dataset_version,
         "patterns_count": len(patterns),
         "shapes_count": len(shapes),
+        "skipped_unsafe_service_ids": skipped_unsafe_service_ids,
     }
 
 

@@ -49,6 +49,22 @@ VALIDATION_BOUNDS_PROFILES: dict[str, tuple[float, float, float, float]] = {
 }
 
 GTFS_TIME_RE = re.compile(r"^(\d{1,3}):([0-5]\d):([0-5]\d)$")
+UNSAFE_SERVICE_ID_CHARS_RE = re.compile(r"[<>\"'\x00-\x1f]")
+TEST_PLACEHOLDER_SERVICE_IDS = frozenset({"test", "dummy", "placeholder"})
+
+
+def classify_suspicious_service_id(service_id: str) -> str | None:
+    """
+    Documented rule for flagging suspicious or unsafe GTFS service_id values:
+    - 'html_or_quote_chars': contains <, >, ', \", or ASCII control chars
+    - 'known_test_placeholder': exact case-insensitive match for test/dummy/placeholder
+    """
+    cleaned = service_id.strip()
+    if UNSAFE_SERVICE_ID_CHARS_RE.search(cleaned):
+        return "html_or_quote_chars"
+    if cleaned.lower() in TEST_PLACEHOLDER_SERVICE_IDS:
+        return "known_test_placeholder"
+    return None
 
 REQUIRED_FILES = ("agency.txt", "routes.txt", "stops.txt", "trips.txt", "stop_times.txt")
 OPTIONAL_FILES = ("calendar.txt", "calendar_dates.txt", "shapes.txt", "frequencies.txt", "feed_info.txt")
@@ -329,6 +345,30 @@ def validate_gtfs_archive(
             errors.append({"rule": "ORPHAN_TRIP_ROUTES", "count": len(orphan_trip_routes), "sample": orphan_trip_routes[:10]})
         if orphan_trip_services:
             errors.append({"rule": "ORPHAN_TRIP_SERVICES", "count": len(orphan_trip_services), "sample": orphan_trip_services[:10]})
+
+        trip_service_refs = {row.get("service_id", "").strip() for row in trips if row.get("service_id", "").strip()}
+        cd_service_refs = {row.get("service_id", "").strip() for row in calendar_dates if row.get("service_id", "").strip()}
+        suspicious_services: list[dict[str, Any]] = []
+        for file_name, src_rows in (("calendar.txt", calendars), ("calendar_dates.txt", calendar_dates)):
+            for row in src_rows:
+                sid = row.get("service_id", "").strip()
+                if not sid:
+                    continue
+                reason = classify_suspicious_service_id(sid)
+                if reason is not None:
+                    suspicious_services.append({
+                        "file": file_name,
+                        "service_id": sid,
+                        "reason": reason,
+                        "referenced_by_trips": sid in trip_service_refs,
+                        "referenced_by_calendar_dates": (file_name == "calendar.txt" and sid in cd_service_refs),
+                    })
+        if suspicious_services:
+            warnings.append({
+                "rule": "SUSPICIOUS_OR_UNSAFE_SERVICE_ID",
+                "count": len(suspicious_services),
+                "items": suspicious_services,
+            })
 
         # 6. Stream stop_times.txt to validate sequences, timestamps, and orphans
         st_count = 0

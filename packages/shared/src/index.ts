@@ -102,6 +102,12 @@ export interface StopSummary {
   provenance: ProvenanceType;
 }
 
+export interface RouteAvailability {
+  route_discovery: boolean;
+  schedule_data: boolean;
+  journey_planning: boolean;
+}
+
 export interface RouteSummary {
   route_id: string;
   agency_id: string;
@@ -111,6 +117,7 @@ export interface RouteSummary {
   route_type: number;
   service_tier: string;
   provenance: ProvenanceType;
+  availability?: RouteAvailability;
 }
 
 export interface RoutePatternStop {

@@ -58,11 +58,24 @@ export async function searchRoutesInDb(params: SearchRoutesParams): Promise<{
     route_long_name: string;
     route_type: number;
     service_tier: string;
+    has_schedules: boolean;
+    has_patterns: boolean;
   }>(
     `
     SELECT
       r.route_id, r.agency_id, a.agency_name,
-      r.route_short_name, r.route_long_name, r.route_type, r.service_tier
+      r.route_short_name, r.route_long_name, r.route_type, r.service_tier,
+      EXISTS (
+        SELECT 1 FROM trips t
+        WHERE t.city_id = r.city_id AND t.route_id = r.route_id
+          AND EXISTS (
+            SELECT 1 FROM stop_times st WHERE st.city_id = t.city_id AND st.trip_id = t.trip_id
+          )
+      ) AS has_schedules,
+      EXISTS (
+        SELECT 1 FROM route_patterns rp
+        WHERE rp.city_id = r.city_id AND rp.route_id = r.route_id AND rp.trip_count > 0
+      ) AS has_patterns
     FROM routes r
     JOIN agencies a ON a.city_id = r.city_id AND a.agency_id = r.agency_id
     WHERE ${whereSql}
@@ -74,7 +87,15 @@ export async function searchRoutesInDb(params: SearchRoutesParams): Promise<{
 
   return {
     total,
-    routes: rowsRes.rows.map((r) => ({ ...r, provenance: 'scheduled' as const })),
+    routes: rowsRes.rows.map(({ has_schedules, has_patterns, ...r }) => ({
+      ...r,
+      provenance: 'scheduled' as const,
+      availability: {
+        route_discovery: true,
+        schedule_data: has_schedules,
+        journey_planning: has_schedules && has_patterns,
+      },
+    })),
   };
 }
 
@@ -90,11 +111,19 @@ export async function getRouteDetailInDb(
     route_long_name: string;
     route_type: number;
     service_tier: string;
+    has_schedules: boolean;
   }>(
     `
     SELECT
       r.route_id, r.agency_id, a.agency_name,
-      r.route_short_name, r.route_long_name, r.route_type, r.service_tier
+      r.route_short_name, r.route_long_name, r.route_type, r.service_tier,
+      EXISTS (
+        SELECT 1 FROM trips t
+        WHERE t.city_id = r.city_id AND t.route_id = r.route_id
+          AND EXISTS (
+            SELECT 1 FROM stop_times st WHERE st.city_id = t.city_id AND st.trip_id = t.trip_id
+          )
+      ) AS has_schedules
     FROM routes r
     JOIN agencies a ON a.city_id = r.city_id AND a.agency_id = r.agency_id
     WHERE r.city_id = $1 AND r.route_id = $2
@@ -159,9 +188,15 @@ export async function getRouteDetailInDb(
     stopsByPattern.set(row.pattern_id, arr);
   }
 
+  const { has_schedules, ...routeFields } = route;
   return {
-    ...route,
+    ...routeFields,
     provenance: 'scheduled',
+    availability: {
+      route_discovery: true,
+      schedule_data: has_schedules,
+      journey_planning: has_schedules && patternsRes.rows.some((p) => p.trip_count > 0),
+    },
     patterns: patternsRes.rows.map((p) => ({
       pattern_id: p.pattern_id,
       direction_id: p.direction_id,

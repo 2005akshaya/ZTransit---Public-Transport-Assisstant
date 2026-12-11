@@ -387,6 +387,75 @@ class TestMultiOperatorIngestionHardened(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate_gtfs_archive(zip_rail, "chennai", bounds_override=(13.6, 79.65, 12.5, 80.45))
 
+    def test_suspicious_service_id_handling(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            with psycopg.connect(TEST_DB_URL) as conn:
+                conn.execute(
+                    """
+                    INSERT INTO data_sources (source_id, city_id, name, source_type, source_url, license_name, attribution_required)
+                    VALUES ('src-op-sec', 'chennai', 'Security Feed', 'community_gtfs', 'https://example.org/sec', 'MIT', 'Sec')
+                    ON CONFLICT (source_id) DO NOTHING
+                    """
+                )
+                conn.commit()
+
+            # 1. Suspicious unreferenced service IDs: validator warns, importer quarantines/skips cleanly
+            zip_unref = tmp_dir / "sec_unref.zip"
+            with zipfile.ZipFile(zip_unref, "w") as zf:
+                zf.writestr("agency.txt", "agency_id,agency_name,agency_url,agency_timezone\nSEC,Sec Op,https://example.org,Asia/Kolkata\n")
+                zf.writestr("stops.txt", "stop_id,stop_name,stop_lat,stop_lon\n1,Stop A,13.0827,80.2707\n2,Stop B,13.0500,80.2500\n")
+                zf.writestr("routes.txt", "route_id,agency_id,route_short_name,route_long_name,route_type\n100,SEC,R100,A-B,3\n")
+                zf.writestr(
+                    "calendar.txt",
+                    "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\n"
+                    "SVC1,1,1,1,1,1,1,1,20250101,20301231\n"
+                    "test ,1,1,1,0,0,0,0,20250101,20301231\n"
+                    "'/><script>alert(1)</script>,1,0,0,0,0,0,0,20250101,20301231\n",
+                )
+                zf.writestr("trips.txt", "route_id,service_id,trip_id,direction_id,trip_headsign\n100,SVC1,T1,0,B\n")
+                zf.writestr("stop_times.txt", "trip_id,arrival_time,departure_time,stop_id,stop_sequence\nT1,08:00:00,08:00:00,1,1\nT1,08:15:00,08:15:00,2,2\n")
+
+            rep_unref = validate_gtfs_archive(zip_unref, "chennai")
+            self.assertTrue(rep_unref["valid"])
+            warn_map = {w["rule"]: w for w in rep_unref["warnings"]}
+            self.assertIn("SUSPICIOUS_OR_UNSAFE_SERVICE_ID", warn_map)
+            self.assertEqual(warn_map["SUSPICIOUS_OR_UNSAFE_SERVICE_ID"]["count"], 2)
+            self.assertTrue(all(not item["referenced_by_trips"] for item in warn_map["SUSPICIOUS_OR_UNSAFE_SERVICE_ID"]["items"]))
+
+            res_unref = load_into_postgres(TEST_DB_URL, zip_unref, "chennai", "OP_SEC", "src-op-sec", "sec-1.0", rep_unref, mode="operator-append", id_prefix="OP_SEC:")
+            self.assertEqual(res_unref["status"], "loaded")
+            self.assertEqual(set(res_unref["skipped_unsafe_service_ids"]), {"test", "'/><script>alert(1)</script>"})
+            with psycopg.connect(TEST_DB_URL) as conn:
+                sec_cals = [
+                    r[0]
+                    for r in conn.execute("SELECT service_id FROM calendars WHERE city_id='chennai' AND service_id LIKE 'OP_SEC:%'").fetchall()
+                ]
+                self.assertEqual(sec_cals, ["OP_SEC:SVC1"])
+
+            # 2. Suspicious referenced service ID: validator flags referenced_by_trips=True, importer halts safely
+            zip_ref = tmp_dir / "sec_ref.zip"
+            with zipfile.ZipFile(zip_ref, "w") as zf:
+                zf.writestr("agency.txt", "agency_id,agency_name,agency_url,agency_timezone\nSEC,Sec Op,https://example.org,Asia/Kolkata\n")
+                zf.writestr("stops.txt", "stop_id,stop_name,stop_lat,stop_lon\n1,Stop A,13.0827,80.2707\n2,Stop B,13.0500,80.2500\n")
+                zf.writestr("routes.txt", "route_id,agency_id,route_short_name,route_long_name,route_type\n100,SEC,R100,A-B,3\n")
+                zf.writestr(
+                    "calendar.txt",
+                    "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\n"
+                    "'/><script>alert(1)</script>,1,0,0,0,0,0,0,20250101,20301231\n",
+                )
+                zf.writestr("trips.txt", "route_id,service_id,trip_id,direction_id,trip_headsign\n100,'/><script>alert(1)</script>,T1,0,B\n")
+                zf.writestr("stop_times.txt", "trip_id,arrival_time,departure_time,stop_id,stop_sequence\nT1,08:00:00,08:00:00,1,1\nT1,08:15:00,08:15:00,2,2\n")
+
+            rep_ref = validate_gtfs_archive(zip_ref, "chennai")
+            ref_warn = next(w for w in rep_ref["warnings"] if w["rule"] == "SUSPICIOUS_OR_UNSAFE_SERVICE_ID")
+            self.assertTrue(ref_warn["items"][0]["referenced_by_trips"])
+            with self.assertRaises(ValueError):
+                load_into_postgres(TEST_DB_URL, zip_ref, "chennai", "OP_SEC", "src-op-sec", "sec-2.0", rep_ref, mode="operator-replace", id_prefix="OP_SEC:")
+
+            # Cleanup synthetic operator from disposable DB
+            rollback_operator_source(TEST_DB_URL, "chennai", "OP_SEC", "src-op-sec")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
