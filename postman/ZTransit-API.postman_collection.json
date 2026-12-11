@@ -1,0 +1,466 @@
+{
+  "info": {
+    "name": "ZTransit API Testing",
+    "_postman_id": "a9c73a10-295a-4393-ba39-ztransit0001",
+    "description": "Comprehensive Postman test suite for ZTransit (Chennai MVP + Multi-City Backend), including positive assertions, provenance checks, and negative error-handling scenarios.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:3000" },
+    { "key": "city", "value": "chennai" },
+    { "key": "validRouteId", "value": "18751" },
+    { "key": "validTripId", "value": "11271" },
+    { "key": "originLat", "value": "13.0827" },
+    { "key": "originLon", "value": "80.2707" },
+    { "key": "destLat", "value": "13.0418" },
+    { "key": "destLon", "value": "80.2341" },
+    { "key": "travelDate", "value": "2026-12-11" }
+  ],
+  "item": [
+    {
+      "name": "1. Health & System",
+      "item": [
+        {
+          "name": "GET Health Check",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Database and PostGIS connected', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.data.status).to.eql('ok');",
+                  "  pm.expect(json.data.database.connected).to.be.true;",
+                  "  pm.expect(json.data.database.postgis_version).to.be.a('string');",
+                  "  pm.expect(json.data.capabilities.live_vehicle_tracking_chennai).to.be.false;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/health"
+          },
+          "response": [
+            {
+              "name": "200 Healthy PostGIS",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"meta\": { \"request_id\": \"req_7e4afb11\" },\n  \"data\": {\n    \"status\": \"ok\",\n    \"database\": { \"connected\": true, \"postgis_version\": \"3.4\" },\n    \"stats\": { \"routes\": 4611, \"stops\": 5580, \"trips\": 47047, \"active_cities\": 1 },\n    \"capabilities\": { \"ors_configured\": false, \"live_vehicle_tracking_chennai\": false }\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Routes & Stops",
+      "item": [
+        {
+          "name": "GET Search Bus Routes (21G)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Returns matching routes with scheduled provenance', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.meta.city).to.eql('chennai');",
+                  "  pm.expect(json.meta.live_tracking_available).to.be.false;",
+                  "  pm.expect(json.data.length).to.be.above(0);",
+                  "  pm.expect(json.data[0].provenance).to.eql('scheduled');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/routes?city={{city}}&q=21G&limit=10"
+          }
+        },
+        {
+          "name": "GET Route Details & Ordered Stops (29A)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Includes directional stop patterns', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.data.route_short_name).to.eql('29A');",
+                  "  pm.expect(json.data.patterns.length).to.be.above(0);",
+                  "  pm.expect(json.data.patterns[0].stops.length).to.be.above(5);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/routes/{{validRouteId}}?city={{city}}"
+          }
+        },
+        {
+          "name": "GET Search Stops by Name",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Returns stops array', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.data.length).to.be.above(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/stops?city={{city}}&q=Periyamedu&limit=10"
+          }
+        },
+        {
+          "name": "GET Nearby Bus Stops (PostGIS)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Stops sorted within 600m with serving routes', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.data.length).to.be.above(0);",
+                  "  pm.expect(json.data[0].distance_meters).to.be.at.most(600);",
+                  "  pm.expect(json.data[0].serving_routes).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/stops/nearby?city={{city}}&lat={{originLat}}&lon={{originLon}}&radius=600&limit=15"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Schedules & Journeys",
+      "item": [
+        {
+          "name": "GET Trip Schedule (11271)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Schedule has calendar and ordered stop_times', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.data.provenance).to.eql('scheduled');",
+                  "  pm.expect(json.data.stop_times.length).to.be.above(10);",
+                  "  pm.expect(json.data.calendar).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/schedules/{{validTripId}}?city={{city}}"
+          }
+        },
+        {
+          "name": "GET Route Departures",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Departures list present', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.data.departures.length).to.be.above(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/schedules/route/{{validRouteId}}?city={{city}}&date={{travelDate}}&fromHour=6"
+          }
+        },
+        {
+          "name": "GET Journey Search (Fastest, Depart 08:00)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Returns ranked itineraries with provenance', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.data.status).to.eql('ok');",
+                  "  pm.expect(json.data.itineraries.length).to.be.above(0);",
+                  "  pm.expect(json.data.itineraries[0].provenance).to.eql('scheduled');",
+                  "  pm.expect(json.data.itineraries[0].ranking.rank).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/journeys/search?city={{city}}&originLat={{originLat}}&originLon={{originLon}}&destLat={{destLat}}&destLon={{destLon}}&date={{travelDate}}&departTime=08:00&maxTransfers=2&sortBy=fastest"
+          }
+        },
+        {
+          "name": "GET Journey Search (Arrive By 09:30, Fewest Transfers)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Arrives on or before 09:30:00', function () {",
+                  "  const json = pm.response.json();",
+                  "  if (json.data.itineraries.length > 0) {",
+                  "    pm.expect(json.data.itineraries[0].arrival_time <= '09:30:00').to.be.true;",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/journeys/search?city={{city}}&originLat={{originLat}}&originLon={{originLon}}&destLat={{destLat}}&destLon={{destLon}}&date={{travelDate}}&arriveTime=09:30&sortBy=fewest_transfers"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Geocoding, Directions & Live Tracking",
+      "item": [
+        {
+          "name": "GET Geocoding Search (Adyar)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Returns geocode results', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.data.length).to.be.above(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/geocoding/search?city={{city}}&q=Adyar&mode=autocomplete&limit=5"
+          }
+        },
+        {
+          "name": "GET Reverse Geocoding (T. Nagar)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Resolves Chennai address via Nominatim', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.data.provider).to.eql('nominatim');",
+                  "  pm.expect(json.data.label).to.include('Chennai');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/geocoding/reverse?city={{city}}&lat={{destLat}}&lon={{destLon}}"
+          }
+        },
+        {
+          "name": "GET Walk Directions",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Returns LineString geometry and estimated provenance', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.data.provenance).to.eql('estimated');",
+                  "  pm.expect(json.data.geometry.type).to.eql('LineString');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/directions/walk?city={{city}}&fromLat={{originLat}}&fromLon={{originLon}}&toLat=13.0500&toLon=80.2824"
+          }
+        },
+        {
+          "name": "GET Live Vehicles List (Chennai Unavailable)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Honestly reports live tracking unavailable', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.data.live_available).to.be.false;",
+                  "  pm.expect(json.data.provenance).to.eql('unavailable');",
+                  "  pm.expect(json.data.vehicles).to.eql([]);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/vehicles?city={{city}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Negative & Edge-Case Tests",
+      "item": [
+        {
+          "name": "400 Invalid Coordinates on Nearby Stops",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('Returns VALIDATION_ERROR envelope', function () {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/stops/nearby?lat=999&lon=invalid"
+          }
+        },
+        {
+          "name": "404 Unknown Route ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });",
+                  "pm.test('Returns NOT_FOUND envelope', function () {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/routes/nonexistent-route-999?city={{city}}"
+          }
+        },
+        {
+          "name": "404 Unknown Trip Schedule",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/schedules/missing-trip-999?city={{city}}"
+          }
+        },
+        {
+          "name": "501 Vehicle Live Location Unavailable (Chennai)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 501', function () { pm.response.to.have.status(501); });",
+                  "pm.test('Does not fabricate live location', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.data.live_available).to.be.false;",
+                  "  pm.expect(json.data.provenance).to.eql('unavailable');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/vehicles/MTC-101/location?city={{city}}"
+          }
+        },
+        {
+          "name": "404 Unknown API Endpoint",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });",
+                  "pm.test('Returns ROUTE_NOT_FOUND', function () {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('ROUTE_NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/does-not-exist"
+          }
+        }
+      ]
+    }
+  ]
+}

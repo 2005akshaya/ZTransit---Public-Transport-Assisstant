@@ -1,0 +1,196 @@
+import type {
+  ApiErrorBody,
+  ApiMeta,
+  GeocodePlace,
+  JourneyItinerary,
+  JourneySortOption,
+  RouteDetail,
+  RouteSummary,
+  StopSummary,
+  TripScheduleDto,
+  VehicleLocationResponse,
+} from '@ztransit/shared';
+
+export class ApiClientError extends Error {
+  public readonly status: number;
+  public readonly code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+async function requestJson<T>(url: string): Promise<T> {
+  const res = await fetch(url);
+  const json = (await res.json()) as T | ApiErrorBody;
+  if (!res.ok) {
+    const errBody = json as ApiErrorBody;
+    throw new ApiClientError(
+      res.status,
+      errBody?.error?.code ?? 'HTTP_ERROR',
+      errBody?.error?.message ?? `Request failed with status ${res.status}`,
+    );
+  }
+  return json as T;
+}
+
+export interface HealthResponse {
+  meta: { request_id: string };
+  data: {
+    status: 'ok' | 'degraded';
+    uptime_seconds: number;
+    timestamp: string;
+    database: { connected: boolean; postgis_version: string | null; error?: string };
+    stats: { routes: number; stops: number; trips: number; active_cities: number } | null;
+    capabilities: {
+      ors_configured: boolean;
+      live_vehicle_tracking_chennai: boolean;
+    };
+  };
+}
+
+export interface JourneySearchApiResponse {
+  meta: ApiMeta;
+  data: {
+    status: 'ok' | 'no_route_found';
+    message?: string;
+    service_date: string;
+    sort_by: JourneySortOption;
+    compute_ms: number;
+    origin: { lat: number; lon: number; label: string };
+    destination: { lat: number; lon: number; label: string };
+    itineraries_count: number;
+    itineraries: JourneyItinerary[];
+  };
+}
+
+export const api = {
+  getHealth: () => requestJson<HealthResponse>('/api/health'),
+
+  searchRoutes: (q: string, limit = 25) =>
+    requestJson<{ meta: ApiMeta; pagination: { total: number }; data: RouteSummary[] }>(
+      `/api/routes?city=chennai&q=${encodeURIComponent(q)}&limit=${limit}`,
+    ),
+
+  getRouteDetail: (routeId: string) =>
+    requestJson<{ meta: ApiMeta; data: RouteDetail }>(
+      `/api/routes/${encodeURIComponent(routeId)}?city=chennai`,
+    ),
+
+  searchStops: (q: string, limit = 25) =>
+    requestJson<{ meta: ApiMeta; pagination: { total: number }; data: StopSummary[] }>(
+      `/api/stops?city=chennai&q=${encodeURIComponent(q)}&limit=${limit}`,
+    ),
+
+  getNearbyStops: (lat: number, lon: number, radius = 600, limit = 20) =>
+    requestJson<{ meta: ApiMeta; data: StopSummary[] }>(
+      `/api/stops/nearby?city=chennai&lat=${lat}&lon=${lon}&radius=${radius}&limit=${limit}`,
+    ),
+
+  autocompleteLocations: (q: string, limit = 6) =>
+    requestJson<{ meta: ApiMeta; data: GeocodePlace[] }>(
+      `/api/geocoding/search?city=chennai&q=${encodeURIComponent(q)}&mode=autocomplete&limit=${limit}`,
+    ),
+
+  reverseGeocode: (lat: number, lon: number) =>
+    requestJson<{ meta: ApiMeta; data: GeocodePlace }>(
+      `/api/geocoding/reverse?city=chennai&lat=${lat}&lon=${lon}`,
+    ),
+
+  searchJourneys: (params: {
+    originLat?: number;
+    originLon?: number;
+    originQuery?: string;
+    destLat?: number;
+    destLon?: number;
+    destQuery?: string;
+    date?: string;
+    departTime?: string;
+    arriveTime?: string;
+    maxTransfers?: number;
+    sortBy?: JourneySortOption;
+  }) => {
+    const qs = new URLSearchParams({ city: 'chennai' });
+    if (params.originLat !== undefined && params.originLon !== undefined) {
+      qs.set('originLat', String(params.originLat));
+      qs.set('originLon', String(params.originLon));
+    }
+    if (params.originQuery) qs.set('originQuery', params.originQuery);
+    if (params.destLat !== undefined && params.destLon !== undefined) {
+      qs.set('destLat', String(params.destLat));
+      qs.set('destLon', String(params.destLon));
+    }
+    if (params.destQuery) qs.set('destQuery', params.destQuery);
+    if (params.date) qs.set('date', params.date);
+    if (params.departTime) qs.set('departTime', params.departTime);
+    if (params.arriveTime) qs.set('arriveTime', params.arriveTime);
+    if (params.maxTransfers !== undefined) qs.set('maxTransfers', String(params.maxTransfers));
+    if (params.sortBy) qs.set('sortBy', params.sortBy);
+    return requestJson<JourneySearchApiResponse>(`/api/journeys/search?${qs.toString()}`);
+  },
+
+  getTripSchedule: (tripId: string) =>
+    requestJson<{ meta: ApiMeta; data: TripScheduleDto }>(
+      `/api/schedules/${encodeURIComponent(tripId)}?city=chennai`,
+    ),
+
+  getRouteDepartures: (routeId: string, date?: string, fromHour = 0) => {
+    const qs = new URLSearchParams({ city: 'chennai', fromHour: String(fromHour) });
+    if (date) qs.set('date', date);
+    return requestJson<{
+      meta: ApiMeta;
+      data: {
+        route_id: string;
+        service_date: string;
+        departures: Array<{
+          trip_id: string;
+          direction_id: number;
+          service_id: string;
+          origin_stop_name: string;
+          departure_time: string;
+          destination_stop_name: string;
+          arrival_time: string;
+          provenance: 'scheduled';
+        }>;
+      };
+    }>(`/api/schedules/route/${encodeURIComponent(routeId)}?${qs.toString()}`);
+  },
+
+  getVehicleLocation: async (vehicleId: string): Promise<VehicleLocationResponse> => {
+    const res = await fetch(`/api/vehicles/${encodeURIComponent(vehicleId)}/location?city=chennai`);
+    const json = (await res.json()) as { data?: VehicleLocationResponse } & ApiErrorBody;
+    if (json.data) return json.data;
+    throw new ApiClientError(
+      res.status,
+      json.error?.code ?? 'UNAVAILABLE',
+      json.error?.message ?? 'Live tracking unavailable',
+    );
+  },
+
+  listLiveVehicles: (routeId?: string) =>
+    requestJson<{
+      meta: ApiMeta;
+      data: {
+        city_id: string;
+        route_id: string | null;
+        live_available: boolean;
+        provenance: 'live' | 'estimated' | 'unavailable';
+        refresh_interval_seconds: number | null;
+        reason?: string;
+        vehicles: Array<{
+          vehicle_id: string;
+          route_id: string | null;
+          trip_id: string | null;
+          latitude: number;
+          longitude: number;
+          observed_at: string;
+          telemetry_age_seconds: number;
+          freshness: 'live' | 'stale';
+        }>;
+      };
+    }>(
+      `/api/vehicles?city=chennai${routeId ? `&routeId=${encodeURIComponent(routeId)}` : ''}`,
+    ),
+};

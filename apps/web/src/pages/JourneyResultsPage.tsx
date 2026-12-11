@@ -1,0 +1,320 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Bus, Clock, Footprints, Repeat } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import type { JourneyItinerary, JourneySortOption } from '@ztransit/shared';
+import { api, type JourneySearchApiResponse } from '../api/client';
+import { ProvenanceBadge } from '../components/ProvenanceBadge';
+import { EmptyState, ErrorBanner, LoadingSpinner } from '../components/StatusStates';
+import { TransitMap, type MapLine, type MapMarker } from '../components/TransitMap';
+import { formatDistance, formatDuration, formatGtfsTimeShort } from '../utils/format';
+
+export function JourneyResultsPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [data, setData] = useState<JourneySearchApiResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  const sortBy = (searchParams.get('sortBy') as JourneySortOption) || 'fastest';
+
+  const fetchResults = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const originLat = searchParams.get('originLat');
+      const originLon = searchParams.get('originLon');
+      const destLat = searchParams.get('destLat');
+      const destLon = searchParams.get('destLon');
+
+      const res = await api.searchJourneys({
+        originLat: originLat ? Number(originLat) : undefined,
+        originLon: originLon ? Number(originLon) : undefined,
+        originQuery: searchParams.get('originQuery') ?? undefined,
+        destLat: destLat ? Number(destLat) : undefined,
+        destLon: destLon ? Number(destLon) : undefined,
+        destQuery: searchParams.get('destQuery') ?? undefined,
+        date: searchParams.get('date') ?? undefined,
+        departTime: searchParams.get('departTime') ?? undefined,
+        arriveTime: searchParams.get('arriveTime') ?? undefined,
+        maxTransfers: searchParams.get('maxTransfers')
+          ? Number(searchParams.get('maxTransfers'))
+          : 2,
+        sortBy,
+      });
+      setData(res);
+      setSelectedId(res.data.itineraries[0]?.id ?? null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to calculate bus journeys.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void fetchResults();
+  }, [searchParams]);
+
+  const selectedItinerary: JourneyItinerary | undefined = useMemo(
+    () => data?.data.itineraries.find((i) => i.id === selectedId) ?? data?.data.itineraries[0],
+    [data, selectedId],
+  );
+
+  const mapMarkers: MapMarker[] = useMemo(() => {
+    if (!data || !selectedItinerary) return [];
+    const markers: MapMarker[] = [
+      {
+        id: 'orig',
+        lat: data.data.origin.lat,
+        lon: data.data.origin.lon,
+        label: `Origin: ${data.data.origin.label}`,
+        color: '#16a34a',
+        kind: 'origin',
+      },
+      {
+        id: 'dest',
+        lat: data.data.destination.lat,
+        lon: data.data.destination.lon,
+        label: `Destination: ${data.data.destination.label}`,
+        color: '#dc2626',
+        kind: 'destination',
+      },
+    ];
+    selectedItinerary.legs.forEach((leg, idx) => {
+      if (leg.from_stop) {
+        markers.push({
+          id: `b-${idx}`,
+          lat: leg.from_stop.stop_lat,
+          lon: leg.from_stop.stop_lon,
+          label: `Board ${leg.route_short_name}: ${leg.from_stop.stop_name}`,
+          color: '#2563eb',
+        });
+      }
+      if (leg.to_stop) {
+        markers.push({
+          id: `a-${idx}`,
+          lat: leg.to_stop.stop_lat,
+          lon: leg.to_stop.stop_lon,
+          label: `Alight ${leg.route_short_name}: ${leg.to_stop.stop_name}`,
+          color: '#f59e0b',
+        });
+      }
+    });
+    return markers;
+  }, [data, selectedItinerary]);
+
+  const mapLines: MapLine[] = useMemo(() => {
+    if (!selectedItinerary) return [];
+    const lines: MapLine[] = [];
+    selectedItinerary.legs.forEach((leg, idx) => {
+      if (leg.mode === 'WALK' && leg.geometry) {
+        lines.push({
+          id: `walk-${idx}`,
+          coordinates: leg.geometry.coordinates,
+          color: '#64748b',
+          dashed: true,
+        });
+      } else if (leg.mode === 'BUS' && leg.from_stop && leg.to_stop) {
+        lines.push({
+          id: `bus-${idx}`,
+          coordinates: [
+            [leg.from_stop.stop_lon, leg.from_stop.stop_lat],
+            [leg.to_stop.stop_lon, leg.to_stop.stop_lat],
+          ],
+          color: '#1d4ed8',
+        });
+      }
+    });
+    return lines;
+  }, [selectedItinerary]);
+
+  const handleSortChange = (nextSort: JourneySortOption) => {
+    const next = new URLSearchParams(searchParams);
+    next.set('sortBy', nextSort);
+    setSearchParams(next);
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">Journey Results</h1>
+          {data && (
+            <p className="text-xs text-slate-600">
+              {data.data.origin.label} → {data.data.destination.label} · {data.data.service_date} ·{' '}
+              Computed in {data.data.compute_ms} ms
+            </p>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          <label htmlFor="results-sort" className="text-xs font-semibold text-slate-600">
+            Sort:
+          </label>
+          <select
+            id="results-sort"
+            value={sortBy}
+            onChange={(e) => handleSortChange(e.target.value as JourneySortOption)}
+            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium"
+          >
+            <option value="fastest">Fastest</option>
+            <option value="fewest_transfers">Fewest Transfers</option>
+            <option value="least_walking">Least Walking</option>
+          </select>
+        </div>
+      </div>
+
+      {data && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs text-slate-600">
+          <div className="flex items-center gap-2">
+            <ProvenanceBadge provenance="scheduled" />
+            <span>
+              Dataset: <strong>{data.meta.dataset_version ?? 'Chennai GTFS'}</strong>
+              {data.meta.last_verified_at
+                ? ` · Verified ${new Date(data.meta.last_verified_at).toLocaleDateString()}`
+                : ''}
+            </span>
+          </div>
+          <ProvenanceBadge provenance="unavailable" />
+        </div>
+      )}
+
+      {loading && <LoadingSpinner label="Calculating optimal bus routes & transfers..." />}
+      {error && <ErrorBanner message={error} onRetry={() => void fetchResults()} />}
+
+      {!loading && !error && data && data.data.itineraries.length === 0 && (
+        <EmptyState
+          title="No feasible bus journey found"
+          description={
+            data.data.message ??
+            'No bus itineraries matched within 900m access/egress stops and active service schedules.'
+          }
+          action={
+            <Link
+              to="/plan"
+              className="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700"
+            >
+              Adjust Search Options
+            </Link>
+          }
+        />
+      )}
+
+      {!loading && !error && data && data.data.itineraries.length > 0 && (
+        <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
+          <div className="space-y-4">
+            {data.data.itineraries.map((itin) => {
+              const isSelected = itin.id === selectedItinerary?.id;
+              return (
+                <article
+                  key={itin.id}
+                  onClick={() => setSelectedId(itin.id)}
+                  className={`cursor-pointer rounded-2xl border bg-white p-4 shadow-sm transition ${
+                    isSelected
+                      ? 'border-brand-500 ring-2 ring-brand-500/20'
+                      : 'border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                    <div className="flex items-center gap-2">
+                      <span className="text-base font-bold text-slate-900">
+                        {formatGtfsTimeShort(itin.departure_time)} –{' '}
+                        {formatGtfsTimeShort(itin.arrival_time)}
+                      </span>
+                      <ProvenanceBadge provenance={itin.provenance} />
+                    </div>
+                    <div className="text-right">
+                      <p className="text-sm font-bold text-brand-700">
+                        {formatDuration(itin.duration_range_seconds[0])} –{' '}
+                        {formatDuration(itin.duration_range_seconds[1])}
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        {itin.transfers === 0
+                          ? 'Direct bus'
+                          : `${itin.transfers} transfer${itin.transfers > 1 ? 's' : ''}`}{' '}
+                        · Walk {formatDistance(itin.total_walk_meters)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <ol className="mt-3 space-y-2.5">
+                    {itin.legs.map((leg, idx) => (
+                      <li key={idx} className="flex items-start gap-3 text-sm">
+                        {leg.mode === 'WALK' ? (
+                          <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
+                            <Footprints className="h-4 w-4" />
+                          </span>
+                        ) : (
+                          <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-600 text-white">
+                            <Bus className="h-4 w-4" />
+                          </span>
+                        )}
+
+                        <div className="min-w-0 flex-1">
+                          {leg.mode === 'WALK' ? (
+                            <div className="flex flex-wrap items-center justify-between gap-1 text-slate-700">
+                              <span>
+                                Walk {formatDistance(leg.distance_meters)} (~
+                                {formatDuration(leg.duration_seconds)})
+                              </span>
+                              <ProvenanceBadge provenance={leg.provenance} />
+                            </div>
+                          ) : (
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <Link
+                                    to={`/routes/${leg.route_id}`}
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="rounded-md bg-brand-50 px-2 py-0.5 text-xs font-bold text-brand-700 hover:bg-brand-100"
+                                  >
+                                    Bus {leg.route_short_name}
+                                  </Link>
+                                  <span className="text-xs font-medium text-slate-500">
+                                    {leg.intermediate_stops_count ?? 0} intermediate stops
+                                  </span>
+                                </div>
+                                {leg.trip_id && (
+                                  <Link
+                                    to={`/schedules/${leg.trip_id}`}
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="text-xs font-semibold text-brand-700 hover:underline"
+                                  >
+                                    Schedule →
+                                  </Link>
+                                )}
+                              </div>
+                              <p className="text-xs text-slate-700">
+                                <strong>Board:</strong> {leg.from_stop?.stop_name} at{' '}
+                                {formatGtfsTimeShort(leg.scheduled_departure)}
+                              </p>
+                              <p className="text-xs text-slate-700">
+                                <strong>Alight:</strong> {leg.to_stop?.stop_name} at{' '}
+                                {formatGtfsTimeShort(leg.scheduled_arrival)}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+
+                  <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2 text-[11px] text-slate-500">
+                    <span className="inline-flex items-center gap-1">
+                      <Repeat className="h-3 w-3" /> Rank #{itin.ranking.rank} ({itin.ranking.sort_by})
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <Clock className="h-3 w-3" /> Wait {formatDuration(itin.total_wait_seconds)}
+                    </span>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+
+          <div className="lg:sticky lg:top-20 lg:self-start">
+            <TransitMap markers={mapMarkers} lines={mapLines} heightClass="h-96" />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

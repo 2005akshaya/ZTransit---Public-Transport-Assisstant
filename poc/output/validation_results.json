@@ -1,0 +1,428 @@
+{
+  "generated_at_utc": "2026-12-11T10:50:05.406560+00:00",
+  "nominatim": {
+    "provider": "Nominatim (OSM)",
+    "base_url": "https://nominatim.openstreetmap.org",
+    "forward_geocode": {
+      "request_url": "https://nominatim.openstreetmap.org/search?q=T.+Nagar%2C+Chennai%2C+Tamil+Nadu%2C+India&format=jsonv2&addressdetails=1&limit=3",
+      "status": 200,
+      "elapsed_ms": 383.12,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "server": "gunicorn/asgi"
+      },
+      "result_count": 1,
+      "sample": [
+        {
+          "place_id": 249890516,
+          "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+          "osm_type": "node",
+          "osm_id": 12255801857,
+          "lat": "13.0385946",
+          "lon": "80.2335793",
+          "category": "place",
+          "type": "suburb",
+          "place_rank": 19,
+          "importance": 0.41937349466021984,
+          "addresstype": "suburb",
+          "name": "Thiyagaraya Nagar",
+          "display_name": "Thiyagaraya Nagar, Zone 10 Kodambakkam, Chennai, Chennai Metropolitan Area, Guindy, Chennai District, Tamil Nadu, 600017, India",
+          "address": {
+            "suburb": "Thiyagaraya Nagar",
+            "city": "Chennai",
+            "county": "Guindy",
+            "state_district": "Chennai District",
+            "state": "Tamil Nadu",
+            "ISO3166-2-lvl4": "IN-TN",
+            "postcode": "600017",
+            "country": "India",
+            "country_code": "in"
+          },
+          "boundingbox": [
+            "13.0185946",
+            "13.0585946",
+            "80.2135793",
+            "80.2535793"
+          ]
+        }
+      ]
+    },
+    "reverse_geocode": {
+      "request_url": "https://nominatim.openstreetmap.org/reverse?lat=13.0418&lon=80.2341&format=jsonv2&addressdetails=1",
+      "status": 200,
+      "elapsed_ms": 251.91,
+      "sample": {
+        "place_id": 251242503,
+        "lat": "13.0418139",
+        "lon": "80.2341018",
+        "display_name": "Gopathi Narayanaswami Road, Ward 136, Zone 10 Kodambakkam, Chennai, Chennai Metropolitan Area, Guindy, Chennai District, Tamil Nadu, 600017, India",
+        "address": {
+          "road": "Gopathi Narayanaswami Road",
+          "neighbourhood": "Ward 136",
+          "suburb": "Zone 10 Kodambakkam",
+          "city": "Chennai",
+          "county": "Guindy",
+          "state_district": "Chennai District",
+          "state": "Tamil Nadu",
+          "ISO3166-2-lvl4": "IN-TN",
+          "postcode": "600017",
+          "country": "India",
+          "country_code": "in"
+        }
+      }
+    },
+    "error_check_missing_coords": {
+      "request_url": "https://nominatim.openstreetmap.org/reverse?format=jsonv2",
+      "status": 400,
+      "elapsed_ms": 1627.11,
+      "response": {
+        "error": {
+          "code": 400,
+          "message": "Parameter 'lon' missing."
+        }
+      }
+    }
+  },
+  "photon": {
+    "provider": "Photon (Komoot Demo)",
+    "base_url": "https://photon.komoot.io",
+    "autocomplete_chennai": {
+      "request_url": "https://photon.komoot.io/api/?q=Guindy&lat=13.0827&lon=80.2707&limit=5",
+      "status": 200,
+      "elapsed_ms": 1555.09,
+      "headers": {
+        "cache-control": "max-age=3600",
+        "content-type": "application/json",
+        "server": "nginx"
+      },
+      "feature_count": 5,
+      "sample_features": [
+        {
+          "type": "Feature",
+          "properties": {
+            "osm_type": "R",
+            "osm_id": 21757515,
+            "osm_key": "boundary",
+            "osm_value": "administrative",
+            "type": "county",
+            "name": "Guindy",
+            "state": "Tamil Nadu",
+            "country": "India",
+            "countrycode": "IN",
+            "extra": {
+              "admin_level": "6"
+            },
+            "extent": [
+              80.1991167,
+              13.0561402,
+              80.2573454,
+              12.9872271
+            ]
+          },
+          "geometry": {
+            "type": "Point",
+            "coordinates": [
+              80.2367918,
+              13.021688
+            ]
+          }
+        },
+        {
+          "type": "Feature",
+          "properties": {
+            "osm_type": "N",
+            "osm_id": 3264712327,
+            "osm_key": "railway",
+            "osm_value": "station",
+            "type": "house",
+            "name": "Guindy",
+            "street": "Anna Salai (Mount Road)",
+            "locality": "Guindy",
+            "county": "Guindy",
+            "state": "Tamil Nadu",
+            "country": "India",
+            "postcode": "600032",
+            "countrycode": "IN"
+          },
+          "geometry": {
+            "type": "Point",
+            "coordinates": [
+              80.2126063,
+              13.0086685
+            ]
+          }
+        }
+      ]
+    },
+    "error_check_invalid_param": {
+      "request_url": "https://photon.komoot.io/api/?q=Guindy&lat=invalid",
+      "status": 400,
+      "elapsed_ms": 1527.67,
+      "response": {
+        "lat": [
+          {
+            "message": "TYPE_CONVERSION_FAILED",
+            "args": {},
+            "value": "invalid"
+          }
+        ]
+      }
+    }
+  },
+  "overpass": {
+    "provider": "OpenStreetMap Overpass API",
+    "base_url": "https://overpass-api.de/api/interpreter",
+    "fallback_mirror": "https://overpass.private.coffee/api/interpreter",
+    "nearby_bus_stops": {
+      "endpoint_used": "https://overpass.private.coffee/api/interpreter",
+      "query": "[out:json][timeout:15];node[\"highway\"=\"bus_stop\"](around:600,13.0827,80.2707);out body 10;",
+      "status": 200,
+      "elapsed_ms": 2151.23,
+      "element_count": 0,
+      "sample_elements": []
+    },
+    "bus_route_relations": {
+      "endpoint_used": "https://overpass.private.coffee/api/interpreter",
+      "query": "[out:json][timeout:15];relation[\"route\"=\"bus\"](13.02,80.20,13.10,80.29);out tags 5;",
+      "status": 200,
+      "elapsed_ms": 747.04,
+      "element_count": 0,
+      "sample_elements": []
+    },
+    "error_check_bad_query": {
+      "endpoint_used": "https://overpass.private.coffee/api/interpreter",
+      "query": "[out:json];invalid_syntax_here;",
+      "status": 400,
+      "elapsed_ms": 703.55,
+      "response_snippet": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\"\n    \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\">\n<html xmlns=\"http://www.w3.org/1999/xhtml\" xml:lang=\"en\" lang=\"en\">\n<head>\n  <meta http-equiv=\"content-type\" content=\"text/html; charset=utf-8\" lang=\"en\"/>\n  <title>OSM3S Response</title>\n</head>\n<body>\n\n<p>The data included in this document is from www.openstreetmap.org. The data is made available under ODbL.</p>\n<p><strong style=\"color:#FF0000"
+    }
+  },
+  "openfreemap": {
+    "provider": "OpenFreeMap",
+    "base_url": "https://tiles.openfreemap.org",
+    "style_json": {
+      "request_url": "https://tiles.openfreemap.org/styles/liberty",
+      "status": 200,
+      "elapsed_ms": 420.89,
+      "headers": {
+        "access-control-allow-origin": "*",
+        "cache-control": "public",
+        "content-type": "application/json",
+        "server": "cloudflare"
+      },
+      "keys": [
+        "version",
+        "sources",
+        "sprite",
+        "glyphs",
+        "layers"
+      ],
+      "sources": {
+        "ne2_shaded": {
+          "maxzoom": 6,
+          "tileSize": 256,
+          "tiles": [
+            "https://tiles.openfreemap.org/natural_earth/ne2sr/{z}/{x}/{y}.png"
+          ],
+          "type": "raster"
+        },
+        "openmaptiles": {
+          "type": "vector",
+          "url": "https://tiles.openfreemap.org/planet"
+        }
+      },
+      "layer_count": 111
+    },
+    "error_check_missing_style": {
+      "request_url": "https://tiles.openfreemap.org/styles/nonexistent-style-check",
+      "status": 404,
+      "elapsed_ms": 406.95,
+      "response_snippet": "<html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n"
+    }
+  },
+  "openrouteservice": {
+    "provider": "OpenRouteService (HeiGIT)",
+    "base_url": "https://api.heigit.org/openrouteservice",
+    "deprecated_base_url": "https://api.openrouteservice.org",
+    "api_key_configured": false,
+    "error_check_invalid_key": {
+      "request_url": "https://api.heigit.org/openrouteservice/v2/directions/foot-walking/geojson",
+      "status": 403,
+      "elapsed_ms": 954.9,
+      "response": {
+        "error": "Access to this API has been disallowed"
+      }
+    },
+    "walking_directions": {
+      "skipped": true,
+      "reason": "ORS_API_KEY not configured in environment; see docs/phase-3/02-authentication-and-setup-guide.md"
+    }
+  },
+  "osrm_reference": {
+    "provider": "OSRM Public Demo (Routing Reference)",
+    "base_url": "https://router.project-osrm.org",
+    "request_url": "https://router.project-osrm.org/route/v1/foot/80.2707,13.0827;80.2824,13.05?overview=simplified&steps=true",
+    "status": 200,
+    "elapsed_ms": 1036.63,
+    "code": "Ok",
+    "route_summary": {
+      "distance_meters": 5404.1,
+      "duration_seconds": 365.5,
+      "step_count": 10
+    }
+  },
+  "mobility_database": {
+    "provider": "Mobility Database API",
+    "base_url": "https://api.mobilitydatabase.org/v1",
+    "unauthenticated_check": {
+      "request_url": "https://api.mobilitydatabase.org/v1/gtfs_feeds?country_code=IN&limit=5",
+      "status": null,
+      "elapsed_ms": 21685.78,
+      "response": ""
+    },
+    "authenticated_query": {
+      "skipped": true,
+      "reason": "MOBILITY_DB_REFRESH_TOKEN not set; unauthenticated 401/403 verified above.",
+      "public_catalog_note": "See Chennai GTFS feed inspection below."
+    }
+  },
+  "chennai_sources": {
+    "mtc_official_portal": {
+      "url": "https://mtcbus.tn.gov.in/",
+      "status": 200,
+      "elapsed_ms": 5314.16,
+      "content_type": "text/html; charset=UTF-8",
+      "error": null,
+      "is_json_api": false
+    },
+    "chennai_gtfs_dataset": {
+      "url": "https://raw.githubusercontent.com/ungalsoththu/ChennaiGTFS/main/data/mtc-gtfs.zip",
+      "local_path": "D:\\ZTransit\\poc\\data\\mtc-gtfs.zip",
+      "download_status": 200,
+      "download_elapsed_ms": 4216.4,
+      "download_bytes": 9088141,
+      "files": [
+        "agency.txt",
+        "calendar.txt",
+        "feed_info.txt",
+        "routes.txt",
+        "stop_times.txt",
+        "stops.txt",
+        "trips.txt"
+      ],
+      "row_counts": {
+        "agency.txt": 1,
+        "routes.txt": 4611,
+        "stops.txt": 5580,
+        "calendar.txt": 6,
+        "stop_times.txt": 1360443,
+        "trips.txt": 47047
+      },
+      "samples": {
+        "agency.txt": [
+          {
+            "agency_id": "69",
+            "agency_name": "MTC",
+            "agency_url": "https://mtcbus.tn.gov.in",
+            "agency_timezone": "Asia/Kolkata",
+            "agency_phone": "9445030516",
+            "agency_lang": "en"
+          }
+        ],
+        "routes.txt": [
+          {
+            "route_id": "18751",
+            "route_short_name": "29A",
+            "route_long_name": "Anna Square TO Perambur B.T",
+            "route_type": "3",
+            "agency_id": "69"
+          },
+          {
+            "route_id": "18750",
+            "route_short_name": "12G",
+            "route_long_name": "Sathya Nagar TO Lady Willingdon College Of Education",
+            "route_type": "3",
+            "agency_id": "69"
+          }
+        ],
+        "stops.txt": [
+          {
+            "stop_id": "5934",
+            "stop_name": "Poonjeri Koot Road",
+            "stop_lat": "12.61480",
+            "stop_lon": "80.17210"
+          },
+          {
+            "stop_id": "10267",
+            "stop_name": "Nessammal Nagar",
+            "stop_lat": "13.06049",
+            "stop_lon": "80.18131"
+          }
+        ],
+        "calendar.txt": [
+          {
+            "service_id": "Regular",
+            "monday": "1",
+            "tuesday": "1",
+            "wednesday": "1",
+            "thursday": "1",
+            "friday": "1",
+            "saturday": "1",
+            "sunday": "1",
+            "start_date": "20240501",
+            "end_date": "20300501"
+          },
+          {
+            "service_id": "Weekend",
+            "monday": "0",
+            "tuesday": "0",
+            "wednesday": "0",
+            "thursday": "0",
+            "friday": "0",
+            "saturday": "1",
+            "sunday": "1",
+            "start_date": "20240501",
+            "end_date": "20300501"
+          }
+        ],
+        "stop_times.txt": [
+          {
+            "trip_id": "2073",
+            "arrival_time": "06:20:00",
+            "departure_time": "06:20:00",
+            "stop_id": "89",
+            "stop_sequence": "1"
+          },
+          {
+            "trip_id": "2073",
+            "arrival_time": "06:22:00",
+            "departure_time": "06:22:00",
+            "stop_id": "76",
+            "stop_sequence": "2"
+          },
+          {
+            "trip_id": "2073",
+            "arrival_time": "06:23:00",
+            "departure_time": "06:23:00",
+            "stop_id": "9189",
+            "stop_sequence": "3"
+          }
+        ],
+        "trips.txt": [
+          {
+            "trip_id": "71695",
+            "route_id": "23917",
+            "service_id": "Regular",
+            "direction_id": "0"
+          },
+          {
+            "trip_id": "120662",
+            "route_id": "23848",
+            "service_id": "Regular",
+            "direction_id": "1"
+          }
+        ]
+      }
+    }
+  }
+}

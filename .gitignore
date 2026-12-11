@@ -1,0 +1,23 @@
+# Dependencies & build artifacts
+node_modules/
+dist/
+*.tsbuildinfo
+*.log
+
+# Environment secrets
+.env
+apps/api/.env
+apps/web/.env
+poc/.env
+
+# Python virtual environments, caches & downloaded archives
+.venv/
+__pycache__/
+**/__pycache__/
+*.pyc
+scripts/gtfs-ingest/.venv/
+poc/data/*.zip
+
+# OS & editor files
+.DS_Store
+Thumbs.db

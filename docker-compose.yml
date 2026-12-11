@@ -1,0 +1,23 @@
+services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: ztransit-postgis
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ztransit
+      POSTGRES_USER: ztransit
+      POSTGRES_PASSWORD: ztransit_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - ztransit_pgdata:/var/lib/postgresql/data
+      - ./db/migrations/001_init_postgis_schema.sql:/docker-entrypoint-initdb.d/01_init_postgis_schema.sql:ro
+      - ./db/seeds/001_seed_chennai_metadata.sql:/docker-entrypoint-initdb.d/02_seed_chennai_metadata.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ztransit -d ztransit"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  ztransit_pgdata:

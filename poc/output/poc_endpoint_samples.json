@@ -1,0 +1,1631 @@
+{
+  "/api/health": {
+    "status": 200,
+    "elapsed_ms": 26.86,
+    "body": {
+      "service": "ztransit-poc",
+      "city": "Chennai, IN",
+      "gtfs_loaded": true,
+      "gtfs_error": null,
+      "stats": {
+        "agencies": 1,
+        "routes": 4611,
+        "stops": 5580
+      },
+      "capabilities": {
+        "ors_api_key_configured": false,
+        "mobility_db_configured": false,
+        "live_vehicle_tracking": false
+      }
+    }
+  },
+  "/api/routes/search?q=21G": {
+    "status": 200,
+    "elapsed_ms": 3.4,
+    "body": {
+      "provider": "gtfs_static",
+      "count": 35,
+      "routes": [
+        {
+          "route_id": "23750",
+          "route_short_name": "21G CT2",
+          "route_long_name": "Kilambakkam Bus Terminus TO Besant Nagar Terminus",
+          "route_type": "3",
+          "agency_id": "69"
+        },
+        {
+          "route_id": "23757",
+          "route_short_name": "21G CT3",
+          "route_long_name": "Tambaram West Bus Stand TO Besant Nagar Terminus",
+          "route_type": "3",
+          "agency_id": "69"
+        },
+        {
+          "route_id": "23760",
+          "route_short_name": "21G CT2",
+          "route_long_name": "Besant Nagar TO Kilambakkam",
+          "route_type": "3",
+          "agency_id": "69"
+        },
+        {
+          "route_id": "23833",
+          "route_short_name": "21G CT11",
+          "route_long_name": "Central Depot TO  Island ground",
+          "route_type": "3",
+          "agency_id": "69"
+        },
+        {
+          "route_id": "23834",
+          "route_short_name": "21G CT12",
+          "route_long_name": "Island ground TO  Central Depot",
+          "route_type": "3",
+          "agency_id": "69"
+        },
+        {
+          "route_id": "23885",
+          "route_short_name": "21G R3",
+          "route_long_name": "Kilambakkam Bus TO Mylapore",
+          "route_type": "3",
+          "agency_id": "69"
+        },
+        {
+          "route_id": "23886",
+          "route_short_name": "21G R5",
+          "route_long_name": "Mylapore TO Kilambakkam Bus",
+          "route_type": "3",
+          "agency_id": "69"
+        },
+        {
+          "route_id": "23963",
+          "route_short_name": "21G CT",
+          "route_long_name": "Mandaveli TO Royapuram",
+          "route_type": "3",
+          "agency_id": "69"
+        },
+        {
+          "route_id": "23964",
+          "route_short_name": "21G CT1",
+          "route_long_name": "Royapuram TO Mandaveli",
+          "route_type": "3",
+          "agency_id": "69"
+        },
+        {
+          "route_id": "8458",
+          "route_short_name": "21G",
+          "route_long_name": "Kilambakkam Bus Terminus TO Mgr Central Station",
+          "route_type": "3",
+          "agency_id": "69"
+        },
+        {
+          "route_id": "24004",
+          "route_short_name": "21G ct7",
+          "route_long_name": "Island ground TO Tambaram West",
+          "route_type": "3",
+          "agency_id": "69"
+        },
+        {
+          "route_id": "15116",
+          "route_short_name": "21G",
+          "route_long_name": "Cement Road TO Kilambakkam B.T",
+          "route_type": "3",
+          "agency_id": "69"
+        },
+        {
+          "route_id": "18431",
+          "route_short_name": "121G CT",
+          "route_long_name": "Moolakadai Market TO Kaviarasu Kannadasan Nagar Bus Stand",
+          "route_type": "3",
+          "agency_id": "69"
+        },
+        {
+          "route_id": "18432",
+          "route_short_name": "121G CT",
+          "route_long_name": "M.G.R.Koyambedu TO Moolakadai Market",
+          "route_type": "3",
+          "agency_id": "69"
+        },
+        {
+          "route_id": "16347",
+          "route_short_name": "21G",
+          "route_long_name": "Cement Road TO Mylapore",
+          "route_type": "3",
+          "agency_id": "69"
+        },
+        {
+          "route_id": "10913",
+          "route_short_name": "121G",
+          "route_long_name": "K.Kannadasan Nagar TO M.G.R.Koyambedu",
+          "route_type": "3",
+          "agency_id": "69"
+        },
+        {
+          "route_id": "10914",
+          "route_short_name": "121G",
+          "route_long_name": "M.G.R.Koyambedu TO K.Kannadasan Nagar",
+          "route_type": "3",
+          "agency_id": "69"
+        },
+        {
+          "route_id": "20534",
+          "route_short_name": "21G",
+          "route_long_name": "Kilambakkam B.S TO Mandaveli",
+          "route_type": "3",
+          "agency_id": "69"
+        },
+        {
+          "route_id": "20535",
+          "route_short_name": "21G",
+          "route_long_name": "Tambaram West B.S TO Mylapore",
+          "route_type": "3",
+          "agency_id": "69"
+        },
+        {
+          "route_id": "18388",
+          "route_short_name": "21G",
+          "route_long_name": "Kilambakkam TO Cement Road",
+          "route_type": "3",
+          "agency_id": "69"
+        },
+        {
+          "route_id": "15125",
+          "route_short_name": "21G",
+          "route_long_name": "Mandaveli TO Kilambakkam B.S",
+          "route_type": "3",
+          "agency_id": "69"
+        },
+        {
+          "route_id": "21008",
+          "route_short_name": "21G Cut1",
+          "route_long_name": "Tambaram West TO Kilambakkam",
+          "route_type": "3",
+          "agency_id": "69"
+        },
+        {
+          "route_id": "21021",
+          "route_short_name": "21G ct2",
+          "route_long_name": "Kilambakkam TO Foreshore Estate",
+          "route_type": "3",
+          "agency_id": "69"
+        },
+        {
+          "route_id": "21197",
+          "route_short_name": "21G CT8",
+          "route_long_name": "Island ground TO Foreshore Estate",
+          "route_type": "3",
+          "agency_id": "69"
+        },
+        {
+          "route_id": "21209",
+          "route_short_name": "21G ct8",
+          "route_long_name": "Foreshore Estate TO Island ground",
+          "route_type": "3",
+          "agency_id": "69"
+        }
+      ]
+    }
+  },
+  "/api/stops/nearby?lat=13.0827&lon=80.2707&radius_m=500": {
+    "status": 200,
+    "elapsed_ms": 11.77,
+    "body": {
+      "provider": "gtfs_static",
+      "provenance": "Scheduled/Static",
+      "count": 10,
+      "stops": [
+        {
+          "stop_id": "9731",
+          "stop_name": "Periyamedu",
+          "stop_lat": 13.0837,
+          "stop_lon": 80.27067,
+          "distance_meters": 111.2
+        },
+        {
+          "stop_id": "9734",
+          "stop_name": "Periyamedu",
+          "stop_lat": 13.08393,
+          "stop_lon": 80.27044,
+          "distance_meters": 139.6
+        },
+        {
+          "stop_id": "11168",
+          "stop_name": "M.G.R.CENTRAL METRO R.S",
+          "stop_lat": 13.08074,
+          "stop_lon": 80.27056,
+          "distance_meters": 218.5
+        },
+        {
+          "stop_id": "102",
+          "stop_name": "Park Station",
+          "stop_lat": 13.08135,
+          "stop_lon": 80.27311,
+          "distance_meters": 301.1
+        },
+        {
+          "stop_id": "54",
+          "stop_name": "Hotel Everest",
+          "stop_lat": 13.08081,
+          "stop_lon": 80.2681,
+          "distance_meters": 351.4
+        },
+        {
+          "stop_id": "101",
+          "stop_name": "Park Station",
+          "stop_lat": 13.08179,
+          "stop_lon": 80.27412,
+          "distance_meters": 384.0
+        },
+        {
+          "stop_id": "55",
+          "stop_name": "Hotel Everest",
+          "stop_lat": 13.0807,
+          "stop_lon": 80.26777,
+          "distance_meters": 387.5
+        },
+        {
+          "stop_id": "5930",
+          "stop_name": "Chinthathripet Railway Station",
+          "stop_lat": 13.07889,
+          "stop_lon": 80.27038,
+          "distance_meters": 425.1
+        },
+        {
+          "stop_id": "10319",
+          "stop_name": "Nehru Stadium Or Taluka Office",
+          "stop_lat": 13.08666,
+          "stop_lon": 80.2703,
+          "distance_meters": 442.5
+        },
+        {
+          "stop_id": "10320",
+          "stop_name": "Nehru Stadium Or Taluka Office",
+          "stop_lat": 13.08699,
+          "stop_lon": 80.26995,
+          "distance_meters": 483.9
+        }
+      ]
+    }
+  },
+  "/api/routes/schedule?route_id=18751": {
+    "status": 200,
+    "elapsed_ms": 2.6,
+    "body": {
+      "provider": "gtfs_static",
+      "provenance": "Scheduled",
+      "route_id": "18751",
+      "total_trips_in_feed": 106,
+      "sample_trip": {
+        "trip_id": "11271",
+        "route_id": "18751",
+        "service_id": "Regular",
+        "direction_id": "1"
+      },
+      "frequencies": [],
+      "stop_sequence": [
+        {
+          "stop_sequence": "1",
+          "stop_id": "495",
+          "stop_name": "Anna Square Bus Terminus one",
+          "arrival_time": "12:08:00",
+          "departure_time": "12:08:00"
+        },
+        {
+          "stop_sequence": "2",
+          "stop_id": "2601",
+          "stop_name": "Marina Beach",
+          "arrival_time": "12:09:00",
+          "departure_time": "12:09:00"
+        },
+        {
+          "stop_sequence": "3",
+          "stop_id": "1830",
+          "stop_name": "Kannagi Statue Or Presidency College",
+          "arrival_time": "12:10:00",
+          "departure_time": "12:10:00"
+        },
+        {
+          "stop_sequence": "4",
+          "stop_id": "4848",
+          "stop_name": "Triplicane",
+          "arrival_time": "12:11:00",
+          "departure_time": "12:11:00"
+        },
+        {
+          "stop_sequence": "5",
+          "stop_id": "1427",
+          "stop_name": "Gosha",
+          "arrival_time": "12:12:00",
+          "departure_time": "12:12:00"
+        },
+        {
+          "stop_sequence": "6",
+          "stop_id": "777",
+          "stop_name": "Bells Road",
+          "arrival_time": "12:13:00",
+          "departure_time": "12:13:00"
+        },
+        {
+          "stop_sequence": "7",
+          "stop_id": "1723",
+          "stop_name": "Kalaivanar Arangam",
+          "arrival_time": "12:14:00",
+          "departure_time": "12:14:00"
+        },
+        {
+          "stop_sequence": "8",
+          "stop_id": "1090",
+          "stop_name": "D1 Police Station",
+          "arrival_time": "12:15:00",
+          "departure_time": "12:15:00"
+        },
+        {
+          "stop_sequence": "9",
+          "stop_id": "121",
+          "stop_name": "Shanthi Theatre",
+          "arrival_time": "12:17:00",
+          "departure_time": "12:17:00"
+        },
+        {
+          "stop_sequence": "10",
+          "stop_id": "5654",
+          "stop_name": "Pudupet",
+          "arrival_time": "12:18:00",
+          "departure_time": "12:18:00"
+        },
+        {
+          "stop_sequence": "11",
+          "stop_id": "5655",
+          "stop_name": "Egmore Court",
+          "arrival_time": "12:19:00",
+          "departure_time": "12:19:00"
+        },
+        {
+          "stop_sequence": "12",
+          "stop_id": "33",
+          "stop_name": "Commissioner Office",
+          "arrival_time": "12:20:00",
+          "departure_time": "12:20:00"
+        },
+        {
+          "stop_sequence": "13",
+          "stop_id": "20",
+          "stop_name": "Egmore Station Mmda",
+          "arrival_time": "12:21:00",
+          "departure_time": "12:21:00"
+        },
+        {
+          "stop_sequence": "14",
+          "stop_id": "45",
+          "stop_name": "Egmore Railway Station",
+          "arrival_time": "12:22:00",
+          "departure_time": "12:22:00"
+        },
+        {
+          "stop_sequence": "15",
+          "stop_id": "134",
+          "stop_name": "T N Sports Authority",
+          "arrival_time": "12:23:00",
+          "departure_time": "12:23:00"
+        },
+        {
+          "stop_sequence": "16",
+          "stop_id": "5757",
+          "stop_name": "Dasaprakash Hotel Or Petrol Pump",
+          "arrival_time": "12:26:00",
+          "departure_time": "12:26:00"
+        },
+        {
+          "stop_sequence": "17",
+          "stop_id": "5659",
+          "stop_name": "Alagappa Schools",
+          "arrival_time": "12:27:00",
+          "departure_time": "12:27:00"
+        },
+        {
+          "stop_sequence": "18",
+          "stop_id": "5622",
+          "stop_name": "Motcham Aysha Hospital Or Motcham Theatre",
+          "arrival_time": "12:30:00",
+          "departure_time": "12:30:00"
+        },
+        {
+          "stop_sequence": "19",
+          "stop_id": "9758",
+          "stop_name": "Purasaivakkam Tank",
+          "arrival_time": "12:31:00",
+          "departure_time": "12:31:00"
+        },
+        {
+          "stop_sequence": "20",
+          "stop_id": "9770",
+          "stop_name": "Doveton",
+          "arrival_time": "12:32:00",
+          "departure_time": "12:32:00"
+        },
+        {
+          "stop_sequence": "21",
+          "stop_id": "10325",
+          "stop_name": "Bhuvaneshwari Theatre Or Vasanthi Theatre",
+          "arrival_time": "12:33:00",
+          "departure_time": "12:33:00"
+        },
+        {
+          "stop_sequence": "22",
+          "stop_id": "10342",
+          "stop_name": "Perambur Barracks Road",
+          "arrival_time": "12:34:00",
+          "departure_time": "12:34:00"
+        },
+        {
+          "stop_sequence": "23",
+          "stop_id": "9887",
+          "stop_name": "Dasa Mahan",
+          "arrival_time": "12:36:00",
+          "departure_time": "12:36:00"
+        },
+        {
+          "stop_sequence": "24",
+          "stop_id": "6783",
+          "stop_name": "Binny Mill Canteen",
+          "arrival_time": "12:39:00",
+          "departure_time": "12:39:00"
+        },
+        {
+          "stop_sequence": "25",
+          "stop_id": "6807",
+          "stop_name": "Mettupalayam Pearmbur",
+          "arrival_time": "12:40:00",
+          "departure_time": "12:40:00"
+        },
+        {
+          "stop_sequence": "26",
+          "stop_id": "6820",
+          "stop_name": "Jamalaya",
+          "arrival_time": "12:41:00",
+          "departure_time": "12:41:00"
+        },
+        {
+          "stop_sequence": "27",
+          "stop_id": "10387",
+          "stop_name": "Mangalapuram - Near Perambur",
+          "arrival_time": "12:42:00",
+          "departure_time": "12:42:00"
+        },
+        {
+          "stop_sequence": "28",
+          "stop_id": "6833",
+          "stop_name": "Perambur Railway Station",
+          "arrival_time": "12:46:00",
+          "departure_time": "12:46:00"
+        },
+        {
+          "stop_sequence": "29",
+          "stop_id": "6839",
+          "stop_name": "Perambur Bus Terminus",
+          "arrival_time": "12:47:00",
+          "departure_time": "12:47:00"
+        }
+      ]
+    }
+  },
+  "/api/geocode?q=Adyar": {
+    "status": 200,
+    "elapsed_ms": 878.22,
+    "body": {
+      "provider": "nominatim",
+      "elapsed_ms": 874.61,
+      "data": [
+        {
+          "place_id": 252507882,
+          "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+          "osm_type": "relation",
+          "osm_id": 7880736,
+          "lat": "13.0064500",
+          "lon": "80.2577791",
+          "category": "boundary",
+          "type": "administrative",
+          "place_rank": 18,
+          "importance": 0.4419798675817451,
+          "addresstype": "suburb",
+          "name": "Zone 13 Adyar",
+          "display_name": "Zone 13 Adyar, Chennai, Chennai Metropolitan Area, Velachery, Chennai District, Tamil Nadu, India",
+          "address": {
+            "suburb": "Zone 13 Adyar",
+            "city": "Chennai",
+            "county": "Velachery",
+            "state_district": "Chennai District",
+            "state": "Tamil Nadu",
+            "ISO3166-2-lvl4": "IN-TN",
+            "country": "India",
+            "country_code": "in"
+          },
+          "boundingbox": [
+            "12.9672590",
+            "13.0318794",
+            "80.1982322",
+            "80.2782960"
+          ]
+        }
+      ]
+    }
+  },
+  "/api/autocomplete?q=Tambaram": {
+    "status": 200,
+    "elapsed_ms": 2269.86,
+    "body": {
+      "provider": "photon_demo",
+      "production_note": "Public photon.komoot.io is demo-only; self-host Photon for production.",
+      "elapsed_ms": 2263.21,
+      "data": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "properties": {
+              "osm_type": "N",
+              "osm_id": 256196848,
+              "osm_key": "place",
+              "osm_value": "city",
+              "type": "district",
+              "name": "Tambaram",
+              "county": "Tambaram",
+              "state": "Tamil Nadu",
+              "country": "India",
+              "postcode": "600045",
+              "countrycode": "IN"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                80.1150525,
+                12.9245279
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "osm_type": "R",
+              "osm_id": 10326121,
+              "osm_key": "boundary",
+              "osm_value": "administrative",
+              "type": "county",
+              "name": "Tambaram",
+              "state": "Tamil Nadu",
+              "country": "India",
+              "countrycode": "IN",
+              "extra": {
+                "admin_level": "6"
+              },
+              "extent": [
+                80.0580416,
+                12.955592,
+                80.2140518,
+                12.8500842
+              ]
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                80.163438,
+                12.9024807
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "osm_type": "N",
+              "osm_id": 5286945822,
+              "osm_key": "railway",
+              "osm_value": "station",
+              "type": "house",
+              "name": "Tambaram",
+              "street": "Tambaram Railway Station West Entrance",
+              "district": "West Tambaram",
+              "county": "Tambaram",
+              "state": "Tamil Nadu",
+              "country": "India",
+              "postcode": "600045",
+              "countrycode": "IN"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                80.1179194,
+                12.9257923
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "osm_type": "W",
+              "osm_id": 1173910097,
+              "osm_key": "amenity",
+              "osm_value": "bus_station",
+              "type": "house",
+              "name": "Tambaram",
+              "street": "Grand Southern Trunk Road",
+              "district": "West Tambaram",
+              "county": "Tambaram",
+              "state": "Tamil Nadu",
+              "country": "India",
+              "postcode": "600045",
+              "countrycode": "IN",
+              "extent": [
+                80.1182421,
+                12.9289767,
+                80.1198585,
+                12.9273472
+              ]
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                80.1191116,
+                12.9282244
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "osm_type": "N",
+              "osm_id": 864565817,
+              "osm_key": "railway",
+              "osm_value": "stop",
+              "type": "house",
+              "name": "Tambaram",
+              "street": "Tambaram Railway Station West Entrance",
+              "district": "West Tambaram",
+              "county": "Tambaram",
+              "state": "Tamil Nadu",
+              "country": "India",
+              "postcode": "600045",
+              "countrycode": "IN"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                80.118681,
+                12.925671
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "/api/route/walk?from=80.2707,13.0827&to=80.2824,13.0500": {
+    "status": 200,
+    "elapsed_ms": 955.59,
+    "body": {
+      "provider": "osrm_demo_fallback",
+      "note": "ORS_API_KEY not set; using OSRM demo server for PoC validation only.",
+      "elapsed_ms": 948.57,
+      "data": {
+        "code": "Ok",
+        "routes": [
+          {
+            "legs": [
+              {
+                "steps": [
+                  {
+                    "intersections": [
+                      {
+                        "out": 0,
+                        "entry": [
+                          true
+                        ],
+                        "bearings": [
+                          353
+                        ],
+                        "location": [
+                          80.270678,
+                          13.082697
+                        ]
+                      },
+                      {
+                        "out": 2,
+                        "in": 0,
+                        "entry": [
+                          false,
+                          true,
+                          true
+                        ],
+                        "bearings": [
+                          180,
+                          240,
+                          345
+                        ],
+                        "location": [
+                          80.27063,
+                          13.083069
+                        ]
+                      }
+                    ],
+                    "driving_side": "right",
+                    "geometry": "{eznAwz|hNiAHq@F",
+                    "maneuver": {
+                      "bearing_after": 353,
+                      "bearing_before": 0,
+                      "location": [
+                        80.270678,
+                        13.082697
+                      ],
+                      "type": "depart"
+                    },
+                    "name": "Raja Muthiah Road",
+                    "mode": "driving",
+                    "weight": 6.4,
+                    "duration": 6.4,
+                    "distance": 69
+                  },
+                  {
+                    "intersections": [
+                      {
+                        "out": 1,
+                        "in": 2,
+                        "entry": [
+                          true,
+                          true,
+                          false
+                        ],
+                        "bearings": [
+                          0,
+                          75,
+                          165
+                        ],
+                        "location": [
+                          80.270592,
+                          13.083315
+                        ]
+                      },
+                      {
+                        "out": 1,
+                        "in": 2,
+                        "entry": [
+                          true,
+                          true,
+                          false,
+                          false
+                        ],
+                        "bearings": [
+                          90,
+                          165,
+                          255,
+                          345
+                        ],
+                        "location": [
+                          80.270656,
+                          13.083327
+                        ]
+                      }
+                    ],
+                    "driving_side": "right",
+                    "geometry": "wiznAez|hNAMzHk@v@EB?TCLCDCDCBCBEBEDI@K@I?G?I",
+                    "maneuver": {
+                      "bearing_after": 78,
+                      "bearing_before": 350,
+                      "location": [
+                        80.270592,
+                        13.083315
+                      ],
+                      "modifier": "uturn",
+                      "type": "continue"
+                    },
+                    "name": "Raja Muthiah Road",
+                    "mode": "driving",
+                    "weight": 26.9,
+                    "duration": 26.9,
+                    "distance": 284.4
+                  },
+                  {
+                    "intersections": [
+                      {
+                        "out": 0,
+                        "in": 2,
+                        "entry": [
+                          true,
+                          false,
+                          false
+                        ],
+                        "bearings": [
+                          75,
+                          255,
+                          300
+                        ],
+                        "location": [
+                          80.271322,
+                          13.081103
+                        ]
+                      },
+                      {
+                        "out": 0,
+                        "in": 1,
+                        "entry": [
+                          true,
+                          false,
+                          true
+                        ],
+                        "bearings": [
+                          75,
+                          255,
+                          345
+                        ],
+                        "location": [
+                          80.27328,
+                          13.081495
+                        ]
+                      },
+                      {
+                        "out": 0,
+                        "in": 2,
+                        "entry": [
+                          true,
+                          true,
+                          false
+                        ],
+                        "bearings": [
+                          90,
+                          180,
+                          255
+                        ],
+                        "location": [
+                          80.273999,
+                          13.081637
+                        ]
+                      },
+                      {
+                        "out": 0,
+                        "in": 2,
+                        "entry": [
+                          true,
+                          true,
+                          false
+                        ],
+                        "bearings": [
+                          90,
+                          180,
+                          270
+                        ],
+                        "location": [
+                          80.275162,
+                          13.081726
+                        ]
+                      },
+                      {
+                        "out": 1,
+                        "in": 2,
+                        "entry": [
+                          true,
+                          true,
+                          false
+                        ],
+                        "bearings": [
+                          0,
+                          75,
+                          240
+                        ],
+                        "location": [
+                          80.276196,
+                          13.08188
+                        ]
+                      },
+                      {
+                        "out": 0,
+                        "in": 1,
+                        "entry": [
+                          true,
+                          false,
+                          false
+                        ],
+                        "bearings": [
+                          90,
+                          270,
+                          285
+                        ],
+                        "location": [
+                          80.276499,
+                          13.081921
+                        ]
+                      },
+                      {
+                        "out": 1,
+                        "in": 2,
+                        "entry": [
+                          true,
+                          true,
+                          false
+                        ],
+                        "bearings": [
+                          0,
+                          90,
+                          270
+                        ],
+                        "location": [
+                          80.277998,
+                          13.082109
+                        ]
+                      },
+                      {
+                        "out": 2,
+                        "in": 4,
+                        "entry": [
+                          false,
+                          true,
+                          true,
+                          true,
+                          false
+                        ],
+                        "bearings": [
+                          30,
+                          60,
+                          90,
+                          225,
+                          270
+                        ],
+                        "location": [
+                          80.278467,
+                          13.082166
+                        ]
+                      }
+                    ],
+                    "driving_side": "right",
+                    "maneuver": {
+                      "bearing_after": 74,
+                      "bearing_before": 116,
+                      "location": [
+                        80.271322,
+                        13.081103
+                      ],
+                      "modifier": "left",
+                      "type": "turn"
+                    },
+                    "geometry": "{{ynAw~|hNAEESAKEUE_@E[Gc@AQASAMAKAMCO?EIg@E]AGE_@EYAOIm@E]Gk@AGGkB?WAOAIAs@CU?W@c@E_AKu@M]CWCc@a@mGAMAOK}A_@cLIaF",
+                    "ref": "SHU86",
+                    "name": "General Hospital Road",
+                    "mode": "driving",
+                    "weight": 69.1,
+                    "duration": 69.1,
+                    "distance": 1137.1
+                  },
+                  {
+                    "intersections": [
+                      {
+                        "out": 1,
+                        "in": 3,
+                        "entry": [
+                          true,
+                          true,
+                          false,
+                          false
+                        ],
+                        "bearings": [
+                          30,
+                          135,
+                          210,
+                          270
+                        ],
+                        "location": [
+                          80.281695,
+                          13.082379
+                        ]
+                      },
+                      {
+                        "out": 1,
+                        "in": 2,
+                        "entry": [
+                          false,
+                          true,
+                          true
+                        ],
+                        "bearings": [
+                          30,
+                          225,
+                          300
+                        ],
+                        "location": [
+                          80.281785,
+                          13.082277
+                        ]
+                      },
+                      {
+                        "out": 1,
+                        "in": 0,
+                        "entry": [
+                          false,
+                          true
+                        ],
+                        "bearings": [
+                          45,
+                          225
+                        ],
+                        "location": [
+                          80.281076,
+                          13.081522
+                        ]
+                      },
+                      {
+                        "out": 0,
+                        "in": 1,
+                        "entry": [
+                          true,
+                          false
+                        ],
+                        "bearings": [
+                          135,
+                          315
+                        ],
+                        "location": [
+                          80.281864,
+                          13.079271
+                        ]
+                      },
+                      {
+                        "out": 0,
+                        "in": 2,
+                        "entry": [
+                          true,
+                          false,
+                          false
+                        ],
+                        "bearings": [
+                          135,
+                          225,
+                          315
+                        ],
+                        "location": [
+                          80.28206,
+                          13.079064
+                        ]
+                      },
+                      {
+                        "out": 0,
+                        "in": 2,
+                        "entry": [
+                          true,
+                          true,
+                          false
+                        ],
+                        "bearings": [
+                          150,
+                          225,
+                          315
+                        ],
+                        "location": [
+                          80.282134,
+                          13.078981
+                        ]
+                      },
+                      {
+                        "out": 1,
+                        "in": 2,
+                        "entry": [
+                          true,
+                          true,
+                          false
+                        ],
+                        "bearings": [
+                          60,
+                          135,
+                          315
+                        ],
+                        "location": [
+                          80.284093,
+                          13.075879
+                        ]
+                      },
+                      {
+                        "out": 1,
+                        "in": 2,
+                        "entry": [
+                          true,
+                          true,
+                          false
+                        ],
+                        "bearings": [
+                          45,
+                          135,
+                          315
+                        ],
+                        "location": [
+                          80.284707,
+                          13.075277
+                        ]
+                      },
+                      {
+                        "out": 2,
+                        "in": 3,
+                        "entry": [
+                          true,
+                          true,
+                          true,
+                          false
+                        ],
+                        "bearings": [
+                          45,
+                          120,
+                          150,
+                          330
+                        ],
+                        "location": [
+                          80.285258,
+                          13.074665
+                        ]
+                      },
+                      {
+                        "out": 1,
+                        "in": 3,
+                        "entry": [
+                          true,
+                          true,
+                          false,
+                          false
+                        ],
+                        "bearings": [
+                          60,
+                          150,
+                          225,
+                          315
+                        ],
+                        "location": [
+                          80.285796,
+                          13.074143
+                        ]
+                      }
+                    ],
+                    "driving_side": "right",
+                    "maneuver": {
+                      "bearing_after": 137,
+                      "bearing_before": 87,
+                      "location": [
+                        80.281695,
+                        13.082379
+                      ],
+                      "modifier": "sharp right",
+                      "type": "end of road"
+                    },
+                    "geometry": "{cznAs__iNRQd@`@f@b@hAfAPRFDHDDBLFJDJBH@J@RBP@NALAPCPENCLGPKRO\\[pCiC^_@HGNMLMPMRKvG_CnB_AbAq@PQxA{AvB{BPOn@u@HIHGPILGBCNIJKHILOPWPQ@CNMTOVKh@S",
+                    "ref": "SHU86",
+                    "name": "Muthuswamy Road",
+                    "mode": "driving",
+                    "weight": 75.1,
+                    "duration": 75.1,
+                    "distance": 1204.6
+                  },
+                  {
+                    "intersections": [
+                      {
+                        "out": 1,
+                        "in": 2,
+                        "entry": [
+                          false,
+                          true,
+                          false
+                        ],
+                        "bearings": [
+                          15,
+                          195,
+                          330
+                        ],
+                        "location": [
+                          80.286036,
+                          13.073699
+                        ]
+                      },
+                      {
+                        "out": 1,
+                        "in": 0,
+                        "entry": [
+                          false,
+                          true,
+                          true
+                        ],
+                        "bearings": [
+                          30,
+                          210,
+                          225
+                        ],
+                        "location": [
+                          80.285846,
+                          13.073122
+                        ]
+                      },
+                      {
+                        "out": 2,
+                        "in": 0,
+                        "entry": [
+                          false,
+                          true,
+                          true
+                        ],
+                        "bearings": [
+                          30,
+                          105,
+                          195
+                        ],
+                        "location": [
+                          80.285486,
+                          13.072487
+                        ]
+                      },
+                      {
+                        "out": 2,
+                        "in": 0,
+                        "entry": [
+                          false,
+                          true,
+                          true
+                        ],
+                        "bearings": [
+                          15,
+                          150,
+                          195
+                        ],
+                        "location": [
+                          80.284792,
+                          13.069864
+                        ]
+                      },
+                      {
+                        "out": 2,
+                        "in": 0,
+                        "entry": [
+                          false,
+                          false,
+                          true
+                        ],
+                        "bearings": [
+                          15,
+                          90,
+                          195
+                        ],
+                        "location": [
+                          80.284737,
+                          13.069595
+                        ]
+                      }
+                    ],
+                    "driving_side": "right",
+                    "geometry": "smxnAwz_iN`@FRBVFXJJDVLNJ\\P\\NXJ`@Lj@J`BXXDfC`@zDn@r@H`@F",
+                    "maneuver": {
+                      "bearing_after": 191,
+                      "bearing_before": 156,
+                      "location": [
+                        80.286036,
+                        13.073699
+                      ],
+                      "modifier": "slight right",
+                      "type": "turn"
+                    },
+                    "name": "Rajaji Salai",
+                    "mode": "driving",
+                    "weight": 27.5,
+                    "duration": 27.5,
+                    "distance": 496.9
+                  },
+                  {
+                    "intersections": [
+                      {
+                        "out": 1,
+                        "in": 0,
+                        "entry": [
+                          false,
+                          true
+                        ],
+                        "bearings": [
+                          15,
+                          195
+                        ],
+                        "location": [
+                          80.284695,
+                          13.069432
+                        ]
+                      }
+                    ],
+                    "driving_side": "right",
+                    "geometry": "}rwnAkr_iNnGbA",
+                    "maneuver": {
+                      "bearing_after": 192,
+                      "bearing_before": 194,
+                      "location": [
+                        80.284695,
+                        13.069432
+                      ],
+                      "modifier": "straight",
+                      "type": "new name"
+                    },
+                    "name": "Napier Bridge",
+                    "mode": "driving",
+                    "weight": 8.6,
+                    "duration": 8.6,
+                    "distance": 154.6
+                  },
+                  {
+                    "intersections": [
+                      {
+                        "out": 1,
+                        "in": 0,
+                        "entry": [
+                          false,
+                          true
+                        ],
+                        "bearings": [
+                          15,
+                          180
+                        ],
+                        "location": [
+                          80.284364,
+                          13.068073
+                        ]
+                      },
+                      {
+                        "out": 1,
+                        "in": 0,
+                        "entry": [
+                          false,
+                          true,
+                          true
+                        ],
+                        "bearings": [
+                          0,
+                          195,
+                          285
+                        ],
+                        "location": [
+                          80.284336,
+                          13.06781
+                        ]
+                      },
+                      {
+                        "out": 1,
+                        "in": 0,
+                        "entry": [
+                          false,
+                          true,
+                          true
+                        ],
+                        "bearings": [
+                          15,
+                          195,
+                          270
+                        ],
+                        "location": [
+                          80.283516,
+                          13.064152
+                        ]
+                      },
+                      {
+                        "out": 1,
+                        "in": 0,
+                        "entry": [
+                          false,
+                          true,
+                          false
+                        ],
+                        "bearings": [
+                          15,
+                          195,
+                          285
+                        ],
+                        "location": [
+                          80.282056,
+                          13.057554
+                        ]
+                      },
+                      {
+                        "out": 1,
+                        "in": 0,
+                        "entry": [
+                          false,
+                          true,
+                          true
+                        ],
+                        "bearings": [
+                          15,
+                          195,
+                          285
+                        ],
+                        "location": [
+                          80.282045,
+                          13.057493
+                        ]
+                      },
+                      {
+                        "out": 1,
+                        "in": 0,
+                        "entry": [
+                          false,
+                          true,
+                          true
+                        ],
+                        "bearings": [
+                          15,
+                          195,
+                          285
+                        ],
+                        "location": [
+                          80.281259,
+                          13.052946
+                        ]
+                      }
+                    ],
+                    "driving_side": "right",
+                    "geometry": "mjwnAgp_iNr@B^DhAJzFz@`C\\rFv@bAV`C^t@LLBfC`@~IfAlGv@rGt@R@J@hHt@L@rQdB|J~@",
+                    "maneuver": {
+                      "bearing_after": 185,
+                      "bearing_before": 192,
+                      "location": [
+                        80.284364,
+                        13.068073
+                      ],
+                      "modifier": "straight",
+                      "type": "new name"
+                    },
+                    "name": "Kamarajar Salai",
+                    "mode": "driving",
+                    "weight": 117.5,
+                    "duration": 117.5,
+                    "distance": 1922.2
+                  },
+                  {
+                    "intersections": [
+                      {
+                        "out": 1,
+                        "in": 0,
+                        "entry": [
+                          false,
+                          true,
+                          true
+                        ],
+                        "bearings": [
+                          15,
+                          105,
+                          195
+                        ],
+                        "location": [
+                          80.280938,
+                          13.051037
+                        ]
+                      }
+                    ],
+                    "driving_side": "right",
+                    "geometry": "_`tnA{z~hN@IFa@Fm@",
+                    "maneuver": {
+                      "bearing_after": 101,
+                      "bearing_before": 188,
+                      "location": [
+                        80.280938,
+                        13.051037
+                      ],
+                      "modifier": "left",
+                      "type": "turn"
+                    },
+                    "name": "",
+                    "mode": "driving",
+                    "weight": 14,
+                    "duration": 14,
+                    "distance": 50.4
+                  },
+                  {
+                    "intersections": [
+                      {
+                        "out": 1,
+                        "in": 2,
+                        "entry": [
+                          true,
+                          true,
+                          false
+                        ],
+                        "bearings": [
+                          15,
+                          195,
+                          285
+                        ],
+                        "location": [
+                          80.281394,
+                          13.050947
+                        ]
+                      }
+                    ],
+                    "driving_side": "right",
+                    "geometry": "m_tnAu}~hNvCX",
+                    "maneuver": {
+                      "bearing_after": 188,
+                      "bearing_before": 99,
+                      "location": [
+                        80.281394,
+                        13.050947
+                      ],
+                      "modifier": "right",
+                      "type": "turn"
+                    },
+                    "name": "Marina Beach Road",
+                    "mode": "driving",
+                    "weight": 20.4,
+                    "duration": 20.4,
+                    "distance": 85.1
+                  },
+                  {
+                    "intersections": [
+                      {
+                        "in": 0,
+                        "entry": [
+                          true
+                        ],
+                        "bearings": [
+                          10
+                        ],
+                        "location": [
+                          80.281262,
+                          13.050189
+                        ]
+                      }
+                    ],
+                    "driving_side": "right",
+                    "geometry": "uzsnA{|~hN",
+                    "maneuver": {
+                      "bearing_after": 0,
+                      "bearing_before": 190,
+                      "location": [
+                        80.281262,
+                        13.050189
+                      ],
+                      "modifier": "left",
+                      "type": "arrive"
+                    },
+                    "name": "Marina Beach Road",
+                    "mode": "driving",
+                    "weight": 0,
+                    "duration": 0,
+                    "distance": 0
+                  }
+                ],
+                "weight": 365.5,
+                "summary": "General Hospital Road, Kamarajar Salai",
+                "duration": 365.5,
+                "distance": 5404.1
+              }
+            ],
+            "weight_name": "routability",
+            "geometry": "{eznAwz|hN}BBlKu@n@cA_Ge`AbFfDdD@|H{G~M}F~OsN~VxFtbAhN|p@vGPyAvCX",
+            "weight": 365.5,
+            "duration": 365.5,
+            "distance": 5404.1
+          }
+        ],
+        "waypoints": [
+          {
+            "hint": "s3p6gP___38LAAAAJwAAAAAAAAAAAAAAgEmSQUvuJUIAAAAAAAAAAAsAAAAnAAAAAAAAAAAAAACVKgEAVtXIBEmgxwBs1cgETKDHAAAADxYAAAAA",
+            "location": [
+              80.270678,
+              13.082697
+            ],
+            "name": "Raja Muthiah Road",
+            "distance": 2.408919081
+          },
+          {
+            "hint": "_7AngQKxJ4HMAAAAvQAAAAAAAAAAAAAAoiSqQtyZnUIAAAAAAAAAAMwAAAC9AAAAAAAAAAAAAACVKgEArv7IBE0hxwAgA8kEkCDHAAAA3wsAAAAA",
+            "location": [
+              80.281262,
+              13.050189
+            ],
+            "name": "Marina Beach Road",
+            "distance": 125.177147
+          }
+        ]
+      }
+    }
+  },
+  "/api/transit/live": {
+    "status": 501,
+    "elapsed_ms": 2.64,
+    "body": {
+      "live_available": false,
+      "city": "Chennai, IN",
+      "provenance": "Unavailable",
+      "reason": "No verified, authorized public GTFS-RT or live vehicle telemetry API is available for Chennai MTC. ZTransit does not fabricate live locations."
+    }
+  }
+}

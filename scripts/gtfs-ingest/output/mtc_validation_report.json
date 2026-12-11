@@ -1,0 +1,138 @@
+{
+  "valid": true,
+  "validated_at_utc": "2026-12-11T11:11:27.126998+00:00",
+  "city_id": "chennai",
+  "zip_path": "poc\\data\\mtc-gtfs.zip",
+  "sha256": "e4e3d8301b8cf4661c317377f10d3a6c3aa8718fa73580ad97ec22957c7e3539",
+  "optional_files_present": {
+    "calendar.txt": true,
+    "calendar_dates.txt": false,
+    "shapes.txt": false,
+    "frequencies.txt": false,
+    "feed_info.txt": true
+  },
+  "row_counts": {
+    "agencies": 1,
+    "stops": 5580,
+    "routes": 4611,
+    "calendars": 6,
+    "calendar_dates": 0,
+    "trips": 47047,
+    "stop_times": 1360443
+  },
+  "feed_info": {
+    "feed_publisher_name": "IthuUngalSoththu",
+    "feed_publisher_url": "https://ithuungalsoththu.vercel.app/",
+    "feed_lang": "en",
+    "feed_start_date": "",
+    "feed_end_date": "",
+    "feed_version": "0.1",
+    "feed_contact_email": "ithuungalsoththu.tn+gtfs@gmail.com",
+    "feed_contact_url": "https://github.com/ungalsoththu/ChennaiGTFS"
+  },
+  "errors_count": 0,
+  "warnings_count": 6,
+  "errors": [],
+  "warnings": [
+    {
+      "rule": "OPTIONAL_FILE_ABSENT",
+      "file": "shapes.txt",
+      "fallback": "Stop-to-stop LineString fallback"
+    },
+    {
+      "rule": "OPTIONAL_FILE_ABSENT",
+      "file": "calendar_dates.txt",
+      "fallback": "Handled gracefully as empty/not applicable"
+    },
+    {
+      "rule": "OPTIONAL_FILE_ABSENT",
+      "file": "frequencies.txt",
+      "fallback": "Handled gracefully as empty/not applicable"
+    },
+    {
+      "rule": "STOPS_SHARING_EXACT_COORDS",
+      "cluster_count": 3,
+      "sample": [
+        [
+          {
+            "stop_id": "9432",
+            "stop_name": "Vadapalani Kovil"
+          },
+          {
+            "stop_id": "10949",
+            "stop_name": "Vadapalani S.I.M.S Hospital"
+          }
+        ],
+        [
+          {
+            "stop_id": "8164",
+            "stop_name": "Chennang Karanai"
+          },
+          {
+            "stop_id": "8163",
+            "stop_name": "Chennang Karanai"
+          }
+        ],
+        [
+          {
+            "stop_id": "7977",
+            "stop_name": "Seemapuram"
+          },
+          {
+            "stop_id": "7978",
+            "stop_name": "Seemapuram"
+          }
+        ]
+      ]
+    },
+    {
+      "rule": "NEAR_DUPLICATE_NAMED_STOPS_UNDER_20M",
+      "count": 1251,
+      "sample": [
+        {
+          "stop_name": "nessammal nagar",
+          "stop_a": "10267",
+          "stop_b": "10266",
+          "distance_m": 11.33
+        },
+        {
+          "stop_name": "b.d.o office ikkadu",
+          "stop_a": "10516",
+          "stop_b": "10517",
+          "distance_m": 17.32
+        },
+        {
+          "stop_name": "foreshore estate bus terminus",
+          "stop_a": "9158",
+          "stop_b": "5816",
+          "distance_m": 4.47
+        },
+        {
+          "stop_name": "peravallur",
+          "stop_a": "6945",
+          "stop_b": "6948",
+          "distance_m": 16.4
+        },
+        {
+          "stop_name": "perumbakkam",
+          "stop_a": "6563",
+          "stop_b": "6564",
+          "distance_m": 17.23
+        }
+      ]
+    },
+    {
+      "rule": "FEED_INFO_MISSING_DATES",
+      "feed_info": {
+        "feed_publisher_name": "IthuUngalSoththu",
+        "feed_publisher_url": "https://ithuungalsoththu.vercel.app/",
+        "feed_lang": "en",
+        "feed_start_date": "",
+        "feed_end_date": "",
+        "feed_version": "0.1",
+        "feed_contact_email": "ithuungalsoththu.tn+gtfs@gmail.com",
+        "feed_contact_url": "https://github.com/ungalsoththu/ChennaiGTFS"
+      }
+    }
+  ]
+}

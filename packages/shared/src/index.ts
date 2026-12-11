@@ -1,0 +1,210 @@
+export type ProvenanceType = 'scheduled' | 'estimated' | 'live' | 'unavailable';
+
+export interface ApiMeta {
+  request_id: string;
+  city: string;
+  dataset_version: string | null;
+  last_verified_at: string | null;
+  live_tracking_available: boolean;
+  attribution?: string;
+}
+
+export interface ApiErrorBody {
+  meta: {
+    request_id: string;
+    timestamp: string;
+  };
+  error: {
+    code: string;
+    message: string;
+    details?: unknown;
+  };
+}
+
+export interface AgencyDto {
+  agency_id: string;
+  agency_name: string;
+  agency_url: string | null;
+  agency_timezone: string;
+  supports_live_tracking: boolean;
+}
+
+export interface StopSummary {
+  stop_id: string;
+  stop_name: string;
+  stop_lat: number;
+  stop_lon: number;
+  direction_hint: string | null;
+  distance_meters?: number;
+  serving_routes?: string[];
+  provenance: ProvenanceType;
+}
+
+export interface RouteSummary {
+  route_id: string;
+  agency_id: string;
+  agency_name?: string;
+  route_short_name: string;
+  route_long_name: string;
+  route_type: number;
+  service_tier: string;
+  provenance: ProvenanceType;
+}
+
+export interface RoutePatternStop {
+  stop_sequence: number;
+  stop_id: string;
+  stop_name: string;
+  stop_lat: number;
+  stop_lon: number;
+}
+
+export interface RouteDetail extends RouteSummary {
+  patterns: Array<{
+    pattern_id: string;
+    direction_id: number;
+    headsign: string | null;
+    trip_count: number;
+    has_shape_geometry: boolean;
+    stops: RoutePatternStop[];
+    geometry?: {
+      type: 'LineString';
+      coordinates: Array<[number, number]>;
+    } | null;
+  }>;
+}
+
+export interface TripStopTimeDto {
+  stop_sequence: number;
+  stop_id: string;
+  stop_name: string;
+  stop_lat: number;
+  stop_lon: number;
+  arrival_time: string;
+  departure_time: string;
+  arrival_secs: number;
+  departure_secs: number;
+}
+
+export interface TripScheduleDto {
+  trip_id: string;
+  route_id: string;
+  route_short_name: string;
+  route_long_name: string;
+  service_id: string;
+  direction_id: number;
+  trip_headsign: string | null;
+  provenance: ProvenanceType;
+  calendar: {
+    monday: boolean;
+    tuesday: boolean;
+    wednesday: boolean;
+    thursday: boolean;
+    friday: boolean;
+    saturday: boolean;
+    sunday: boolean;
+    start_date: string;
+    end_date: string;
+  } | null;
+  frequencies: Array<{
+    start_time: string;
+    end_time: string;
+    headway_secs: number;
+    exact_times: number;
+  }>;
+  stop_times: TripStopTimeDto[];
+}
+
+export type JourneySortOption = 'fastest' | 'fewest_transfers' | 'least_walking';
+
+export interface JourneyLeg {
+  mode: 'WALK' | 'BUS';
+  provenance: ProvenanceType;
+  duration_seconds: number;
+  distance_meters?: number;
+  geometry_type?: 'street_routed' | 'approximate_line';
+  geometry?: {
+    type: 'LineString';
+    coordinates: Array<[number, number]>;
+  };
+  route_id?: string;
+  route_short_name?: string;
+  route_long_name?: string;
+  trip_id?: string;
+  from_stop?: {
+    stop_id: string;
+    stop_name: string;
+    stop_lat: number;
+    stop_lon: number;
+  };
+  to_stop?: {
+    stop_id: string;
+    stop_name: string;
+    stop_lat: number;
+    stop_lon: number;
+  };
+  scheduled_departure?: string;
+  scheduled_arrival?: string;
+  wait_seconds?: number;
+  intermediate_stops_count?: number;
+}
+
+export interface JourneyItinerary {
+  id: string;
+  total_duration_seconds: number;
+  duration_range_seconds: [number, number];
+  total_walk_meters: number;
+  total_wait_seconds: number;
+  transfers: number;
+  departure_time: string;
+  arrival_time: string;
+  provenance: ProvenanceType;
+  ranking: {
+    sort_by: JourneySortOption;
+    rank: number;
+    criteria_summary: string;
+  };
+  legs: JourneyLeg[];
+}
+
+export interface GeocodePlace {
+  provider: 'nominatim' | 'photon' | 'local_stop';
+  label: string;
+  lat: number;
+  lon: number;
+  category?: string;
+  address?: Record<string, string | undefined>;
+  stop_id?: string;
+}
+
+export interface WalkDirectionsResult {
+  provider: 'openrouteservice' | 'heuristic_fallback';
+  provenance: ProvenanceType;
+  distance_meters: number;
+  duration_seconds: number;
+  geometry_type: 'street_routed' | 'approximate_line';
+  geometry: {
+    type: 'LineString';
+    coordinates: Array<[number, number]>;
+  };
+  warning?: string;
+}
+
+export interface VehicleLocationResponse {
+  vehicle_id: string;
+  city_id: string;
+  live_available: boolean;
+  provenance: ProvenanceType;
+  reason?: string;
+  vehicle?: {
+    agency_id: string;
+    route_id: string | null;
+    trip_id: string | null;
+    latitude: number;
+    longitude: number;
+    bearing: number | null;
+    speed_mps: number | null;
+    observed_at: string;
+    telemetry_age_seconds: number;
+  };
+}

@@ -1,0 +1,100 @@
+{
+  "mode": "dry_run",
+  "executed_at_utc": "2026-12-11T11:11:47.200294+00:00",
+  "city_id": "chennai",
+  "source_id": "chennai-mtc-community-gtfs",
+  "dataset_version": "mtc-gtfs-0.1",
+  "validation": {
+    "valid": true,
+    "sha256": "e4e3d8301b8cf4661c317377f10d3a6c3aa8718fa73580ad97ec22957c7e3539",
+    "row_counts": {
+      "agencies": 1,
+      "stops": 5580,
+      "routes": 4611,
+      "calendars": 6,
+      "calendar_dates": 0,
+      "trips": 47047,
+      "stop_times": 1360443
+    },
+    "errors_count": 0,
+    "warnings_count": 6
+  },
+  "derived_route_patterns_count": 3934,
+  "sample_patterns": [
+    {
+      "pattern_id": "23766_d0_p1",
+      "route_id": "23766",
+      "direction_id": 0,
+      "headsign": null,
+      "ordered_stop_ids": [
+        "89",
+        "76",
+        "9189",
+        "5756",
+        "5657",
+        "5758",
+        "5760",
+        "5805",
+        "5761",
+        "5762",
+        "5691",
+        "5830",
+        "5764",
+        "1048",
+        "5788",
+        "5650",
+        "5790",
+        "5791",
+        "5627",
+        "30",
+        "5823"
+      ],
+      "representative_trip_id": "2073",
+      "trip_count": 20,
+      "has_shape_geometry": false
+    },
+    {
+      "pattern_id": "23765_d1_p1",
+      "route_id": "23765",
+      "direction_id": 1,
+      "headsign": null,
+      "ordered_stop_ids": [
+        "5823",
+        "31",
+        "10196",
+        "5784",
+        "5607",
+        "5785",
+        "502",
+        "5687",
+        "5750",
+        "5751",
+        "5804",
+        "5752",
+        "5753",
+        "5656",
+        "5755",
+        "5570",
+        "88"
+      ],
+      "representative_trip_id": "2074",
+      "trip_count": 20,
+      "has_shape_geometry": false
+    },
+    {
+      "pattern_id": "23506_d1_p1",
+      "route_id": "23506",
+      "direction_id": 1,
+      "headsign": null,
+      "ordered_stop_ids": [
+        "89",
+        "76",
+        "9189",
+        "15"
+      ],
+      "representative_trip_id": "2093",
+      "trip_count": 1,
+      "has_shape_geometry": false
+    }
+  ]
+}
