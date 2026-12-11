@@ -46,12 +46,16 @@ export function CitiesPage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Tamil Nadu City Discovery</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Explore supported cities, districts, transport operators, and real data coverage across Tamil Nadu.
+            Explore all {cities.length} registered Tamil Nadu cities, districts, transport operators, and verified data coverage.
           </p>
         </div>
-        <span className="rounded-xl border border-brand-200 bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-700">
-          Scope: Tamil Nadu, India
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded-xl border border-brand-200 bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-700">
+            {cities.filter((c) => c.is_active).length} Active ·{' '}
+            {cities.filter((c) => c.coverage_status === 'integration_pending').length} Pending ·{' '}
+            {cities.filter((c) => c.coverage_status === 'not_yet_supported').length} Not Yet Supported
+          </span>
+        </div>
       </div>
 
       {/* Coverage Status Legend */}

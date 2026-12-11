@@ -4,7 +4,7 @@ import type { RouteDetail, RouteSummary, StopSummary } from '@ztransit/shared';
 import { api } from '../api/client';
 import { useCity } from '../context/CityContext';
 import { ProvenanceBadge } from '../components/ProvenanceBadge';
-import { ErrorBanner, LoadingSpinner } from '../components/StatusStates';
+import { ErrorBanner, EmptyState, LoadingSpinner } from '../components/StatusStates';
 import { TransitMap, type MapLine, type MapMarker } from '../components/TransitMap';
 
 export function MapPage() {
@@ -138,10 +138,20 @@ export function MapPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <ProvenanceBadge provenance="scheduled" />
+          <ProvenanceBadge provenance={selectedCity.is_active ? 'scheduled' : 'unavailable'} />
           <ProvenanceBadge provenance="unavailable" />
         </div>
       </div>
+
+      {!selectedCity.is_active && (
+        <EmptyState
+          title={`Transit stops & route overlays unavailable for ${selectedCity.name}`}
+          description={
+            selectedCity.coverage_notes ??
+            `${selectedCity.name} does not have verified stop or route geometry onboarded yet.`
+          }
+        />
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
         <div className="flex flex-wrap gap-1.5">

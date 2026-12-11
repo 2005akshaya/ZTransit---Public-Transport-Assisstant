@@ -20,7 +20,7 @@ const DAY_LABELS: Array<{ key: keyof NonNullable<TripScheduleDto['calendar']>; l
 
 export function ScheduleDetailsPage() {
   const { tripId, routeId } = useParams<{ tripId?: string; routeId?: string }>();
-  const { selectedCityId } = useCity();
+  const { selectedCityId, selectedCity } = useCity();
   const [trip, setTrip] = useState<TripScheduleDto | null>(null);
   const [departures, setDepartures] = useState<
     Array<{
@@ -39,6 +39,13 @@ export function ScheduleDetailsPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!selectedCity.is_active) {
+      setTrip(null);
+      setDepartures([]);
+      setLoading(false);
+      setError(null);
+      return;
+    }
     setLoading(true);
     setError(null);
     if (tripId) {
@@ -54,7 +61,19 @@ export function ScheduleDetailsPage() {
         .catch((err) => setError(err instanceof Error ? err.message : 'Unable to load departures.'))
         .finally(() => setLoading(false));
     }
-  }, [tripId, routeId, dateStr, selectedCityId]);
+  }, [tripId, routeId, dateStr, selectedCityId, selectedCity.is_active]);
+
+  if (!selectedCity.is_active) {
+    return (
+      <EmptyState
+        title={`Schedules unavailable for ${selectedCity.name}`}
+        description={
+          selectedCity.coverage_notes ??
+          `${selectedCity.name} does not have verified schedule data onboarded yet.`
+        }
+      />
+    );
+  }
 
   if (routeId) {
     return (

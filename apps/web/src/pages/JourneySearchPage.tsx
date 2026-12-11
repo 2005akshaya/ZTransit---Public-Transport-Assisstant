@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import { ArrowUpDown, Search } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import type { JourneySortOption } from '@ztransit/shared';
 import { LocationInput } from '../components/LocationInput';
+import { EmptyState } from '../components/StatusStates';
 import { useCity } from '../context/CityContext';
 import { saveRecentSearch, type LocationSelection } from '../utils/storage';
 
 export function JourneySearchPage() {
   const navigate = useNavigate();
-  const { selectedCityId, selectedCity } = useCity();
+  const { selectedCityId, selectedCity, selectCity } = useCity();
   const [origin, setOrigin] = useState<LocationSelection>({ label: '' });
   const [destination, setDestination] = useState<LocationSelection>({ label: '' });
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
@@ -59,6 +60,32 @@ export function JourneySearchPage() {
         </p>
       </div>
 
+      {!selectedCity.is_active ? (
+        <EmptyState
+          title={`Journey planning unavailable for ${selectedCity.name}`}
+          description={
+            selectedCity.coverage_notes ??
+            `${selectedCity.name} (${selectedCity.district_name} District) does not have verified transit schedules onboarded yet.`
+          }
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => selectCity('chennai')}
+                className="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700"
+              >
+                Switch to Chennai (Active)
+              </button>
+              <Link
+                to="/cities"
+                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                View City Coverage
+              </Link>
+            </div>
+          }
+        />
+      ) : (
       <form
         onSubmit={handleSubmit}
         className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
@@ -184,6 +211,7 @@ export function JourneySearchPage() {
           Find Bus Journeys
         </button>
       </form>
+      )}
     </div>
   );
 }

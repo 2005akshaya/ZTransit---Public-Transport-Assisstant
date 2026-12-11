@@ -3,7 +3,7 @@ import { ArrowUpDown, Clock, History, MapPin, Navigation, Search, Trash2 } from 
 import { Link, useNavigate } from 'react-router-dom';
 import type { StopSummary } from '@ztransit/shared';
 import { api } from '../api/client';
-import { useCity } from '../context/CityContext';
+import { useCity, COVERAGE_BADGE_MAP } from '../context/CityContext';
 import { LocationInput } from '../components/LocationInput';
 import { ProvenanceBadge } from '../components/ProvenanceBadge';
 import { EmptyState, ErrorBanner, LoadingSpinner } from '../components/StatusStates';
@@ -18,7 +18,7 @@ import {
 
 export function HomePage() {
   const navigate = useNavigate();
-  const { selectedCityId, selectedCity } = useCity();
+  const { selectedCityId, selectedCity, selectCity } = useCity();
   const [origin, setOrigin] = useState<LocationSelection>({ label: '' });
   const [destination, setDestination] = useState<LocationSelection>({ label: '' });
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -129,11 +129,53 @@ export function HomePage() {
             </p>
           </div>
           <ProvenanceBadge
-            provenance={selectedCity.supports_live_tracking ? 'live' : 'scheduled'}
+            provenance={
+              !selectedCity.is_active
+                ? 'unavailable'
+                : selectedCity.supports_live_tracking
+                  ? 'live'
+                  : 'scheduled'
+            }
             className="bg-white/95"
           />
         </div>
 
+        {!selectedCity.is_active ? (
+          <div className="mt-6 rounded-2xl bg-white p-5 text-slate-900 shadow-lg">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span
+                className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${COVERAGE_BADGE_MAP[selectedCity.coverage_status].badgeClass}`}
+              >
+                {COVERAGE_BADGE_MAP[selectedCity.coverage_status].label}
+              </span>
+              <span className="text-xs text-slate-500">
+                {selectedCity.district_name} District, Tamil Nadu
+              </span>
+            </div>
+            <p className="mt-3 text-sm text-slate-700">
+              {selectedCity.coverage_notes ??
+                COVERAGE_BADGE_MAP[selectedCity.coverage_status].summary}
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              ZTransit never fabricates bus routes, stops, or schedules for cities without verified datasets.
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => selectCity('chennai')}
+                className="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700"
+              >
+                Switch to Chennai (Active)
+              </button>
+              <Link
+                to="/cities"
+                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Explore All Tamil Nadu Cities
+              </Link>
+            </div>
+          </div>
+        ) : (
         <form
           onSubmit={handleSearchSubmit}
           className="mt-6 rounded-2xl bg-white p-4 text-slate-900 shadow-lg sm:p-5"
@@ -142,7 +184,7 @@ export function HomePage() {
             <LocationInput
               id="home-origin"
               label="Starting Location"
-              placeholder="e.g. T. Nagar, Periyamedu, CMBT..."
+              placeholder={`e.g. ${selectedCity.hubs[0]?.hub_name ?? selectedCity.name}...`}
               value={origin}
               onChange={setOrigin}
               allowCurrentLocation
@@ -163,7 +205,7 @@ export function HomePage() {
             <LocationInput
               id="home-destination"
               label="Destination"
-              placeholder="e.g. Adyar, Guindy, Tambaram..."
+              placeholder={`e.g. ${selectedCity.hubs[1]?.hub_name ?? selectedCity.name}...`}
               value={destination}
               onChange={setDestination}
             />
@@ -192,6 +234,7 @@ export function HomePage() {
             </button>
           </div>
         </form>
+        )}
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
