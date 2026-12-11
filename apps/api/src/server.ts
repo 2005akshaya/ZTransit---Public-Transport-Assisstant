@@ -27,13 +27,30 @@ const server = app.listen(env.PORT, () => {
     });
 });
 
+let shuttingDown = false;
 async function shutdown(signal: string) {
+  if (shuttingDown) return;
+  shuttingDown = true;
   logger.info({ signal }, 'Shutting down ZTransit API');
+  const forceTimer = setTimeout(() => {
+    logger.warn('Graceful shutdown timed out; forcing exit');
+    process.exit(1);
+  }, 10_000);
+  forceTimer.unref();
+
   server.close(async () => {
     await pool.end();
+    clearTimeout(forceTimer);
     process.exit(0);
   });
 }
 
 process.on('SIGINT', () => void shutdown('SIGINT'));
 process.on('SIGTERM', () => void shutdown('SIGTERM'));
+process.on('unhandledRejection', (reason) => {
+  logger.error({ err: reason }, 'Unhandled promise rejection');
+});
+process.on('uncaughtException', (err) => {
+  logger.fatal({ err }, 'Uncaught exception; initiating shutdown');
+  void shutdown('uncaughtException');
+});

@@ -1,5 +1,22 @@
 import { checkDbHealth, dbQuery } from '../../db/pool.js';
 import { env } from '../../config/env.js';
+import { logger } from '../../common/logger.js';
+
+export async function getReadinessStatus() {
+  const db = await checkDbHealth();
+  if (!db.connected && db.error) {
+    logger.error({ dbError: db.error }, 'Database readiness check failed');
+  }
+  return {
+    status: db.connected ? 'ready' : 'unavailable',
+    database: {
+      connected: db.connected,
+      postgis_version: db.postgisVersion,
+      ...(!db.connected ? { error: 'Database connectivity check failed' } : {}),
+    },
+    timestamp: new Date().toISOString(),
+  };
+}
 
 export async function getHealthStatus() {
   const db = await checkDbHealth();
@@ -44,6 +61,10 @@ export async function getHealthStatus() {
     }
   }
 
+    if (!db.connected && db.error) {
+      logger.error({ dbError: db.error }, 'Database health check failed');
+    }
+
   return {
     status: db.connected ? 'ok' : 'degraded',
     scope: 'Tamil Nadu, India',
@@ -52,7 +73,7 @@ export async function getHealthStatus() {
     database: {
       connected: db.connected,
       postgis_version: db.postgisVersion,
-      ...(db.error ? { error: db.error } : {}),
+      ...(!db.connected ? { error: 'Database connectivity check failed' } : {}),
     },
     stats,
     capabilities: {

@@ -21,6 +21,9 @@ export function createApp() {
   const app = express();
 
   app.disable('x-powered-by');
+  if (env.NODE_ENV === 'production') {
+    app.set('trust proxy', 1);
+  }
   app.use(helmet());
   app.use(
     cors({
@@ -66,7 +69,14 @@ export function createApp() {
   app.use('/api/schedules', schedulesRouter);
   app.use('/api/geocoding', geocodingRouter);
   app.use('/api/directions', routingRouter);
-  app.use('/api/vehicles', trackingRouter);
+  app.use(
+    '/api/vehicles',
+    (_req, res, next) => {
+      res.setHeader('Cache-Control', 'no-store');
+      next();
+    },
+    trackingRouter,
+  );
 
   app.use(notFoundHandler);
   app.use(errorHandler);

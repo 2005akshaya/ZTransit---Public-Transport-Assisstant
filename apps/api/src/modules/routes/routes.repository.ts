@@ -1,4 +1,5 @@
 import { dbQuery } from '../../db/pool.js';
+import { escapeLikePattern } from '../../common/sql.js';
 import type { RouteDetail, RoutePatternStop, RouteSummary } from '@ztransit/shared';
 
 export interface SearchRoutesParams {
@@ -14,6 +15,7 @@ export async function searchRoutesInDb(params: SearchRoutesParams): Promise<{
   routes: RouteSummary[];
 }> {
   const q = params.query?.trim() ?? '';
+  const escapedQ = q ? escapeLikePattern(q) : '';
   const whereClauses = ['r.city_id = $1'];
   const values: unknown[] = [params.cityId];
   let idx = 2;
@@ -25,9 +27,9 @@ export async function searchRoutesInDb(params: SearchRoutesParams): Promise<{
 
   if (q.length > 0) {
     whereClauses.push(
-      `(r.route_short_name ILIKE $${idx} OR r.route_long_name ILIKE $${idx})`,
+      `(r.route_short_name ILIKE $${idx} ESCAPE '\\' OR r.route_long_name ILIKE $${idx} ESCAPE '\\')`,
     );
-    values.push(`%${q}%`);
+    values.push(`%${escapedQ}%`);
     idx++;
   }
 
@@ -40,12 +42,12 @@ export async function searchRoutesInDb(params: SearchRoutesParams): Promise<{
 
   const orderBy = q
     ? `ORDER BY (LOWER(r.route_short_name) = LOWER($${idx})) DESC,
-       (r.route_short_name ILIKE $${idx + 1}) DESC,
+       (r.route_short_name ILIKE $${idx + 1} ESCAPE '\\') DESC,
        r.route_short_name ASC`
     : 'ORDER BY r.route_short_name ASC, r.route_id ASC';
 
   const listValues = q
-    ? [...values, q, `${q}%`, params.limit, params.offset]
+    ? [...values, q, `${escapedQ}%`, params.limit, params.offset]
     : [...values, params.limit, params.offset];
   const limitParam = q ? `$${idx + 2}` : `$${idx}`;
   const offsetParam = q ? `$${idx + 3}` : `$${idx + 1}`;

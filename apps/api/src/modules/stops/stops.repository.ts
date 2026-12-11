@@ -1,4 +1,5 @@
 import { dbQuery } from '../../db/pool.js';
+import { escapeLikePattern } from '../../common/sql.js';
 import type { StopSummary } from '@ztransit/shared';
 
 export async function searchStopsInDb(params: {
@@ -13,13 +14,14 @@ export async function searchStopsInDb(params: {
   let idx = 2;
 
   if (q.length > 0) {
+    const escapedQ = escapeLikePattern(q);
     whereClauses.push(
-      `(s.stop_name ILIKE $${idx} OR EXISTS (
+      `(s.stop_name ILIKE $${idx} ESCAPE '\\' OR EXISTS (
         SELECT 1 FROM stop_aliases sa
-        WHERE sa.city_id = s.city_id AND sa.stop_id = s.stop_id AND sa.alias ILIKE $${idx}
+        WHERE sa.city_id = s.city_id AND sa.stop_id = s.stop_id AND sa.alias ILIKE $${idx} ESCAPE '\\'
       ))`,
     );
-    values.push(`%${q}%`);
+    values.push(`%${escapedQ}%`);
     idx++;
   }
 
@@ -87,7 +89,7 @@ export async function findNearbyStopsInDb(params: {
       ) AS serving_routes
     FROM stops s
     LEFT JOIN route_patterns rp
-      ON rp.city_id = s.city_id AND s.stop_id = ANY(rp.ordered_stop_ids)
+      ON rp.city_id = s.city_id AND rp.ordered_stop_ids @> ARRAY[s.stop_id]
     LEFT JOIN routes r
       ON r.city_id = rp.city_id AND r.route_id = rp.route_id
     WHERE s.city_id = $1

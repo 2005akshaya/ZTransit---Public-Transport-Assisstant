@@ -58,6 +58,30 @@ export function errorHandler(
     return;
   }
 
+  if (err && typeof err === 'object') {
+    const httpErr = err as { status?: number; statusCode?: number; type?: string };
+    if (httpErr.status === 413 || httpErr.statusCode === 413 || httpErr.type === 'entity.too.large') {
+      res.status(413).json({
+        meta: { request_id: requestId, timestamp },
+        error: {
+          code: 'PAYLOAD_TOO_LARGE',
+          message: 'Request payload exceeds the allowed size limit.',
+        },
+      });
+      return;
+    }
+    if (err instanceof SyntaxError && (httpErr.status === 400 || httpErr.type === 'entity.parse.failed')) {
+      res.status(400).json({
+        meta: { request_id: requestId, timestamp },
+        error: {
+          code: 'INVALID_JSON',
+          message: 'Malformed JSON request body.',
+        },
+      });
+      return;
+    }
+  }
+
   logger.error({ err, requestId, path: req.path }, 'Unhandled server error');
   res.status(500).json({
     meta: { request_id: requestId, timestamp },
