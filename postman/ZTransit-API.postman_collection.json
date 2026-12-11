@@ -461,6 +461,104 @@
           }
         }
       ]
+    },
+    {
+      "name": "7. Tamil Nadu Multi-City & Operators",
+      "item": [
+        {
+          "name": "GET List Tamil Nadu Cities & Coverage",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Returns Tamil Nadu cities with coverage_status', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.meta.state_code).to.eql('TN');",
+                  "  pm.expect(json.data.length).to.be.above(0);",
+                  "  const chennai = json.data.find(c => c.city_id === 'chennai');",
+                  "  pm.expect(chennai.is_active).to.be.true;",
+                  "  pm.expect(chennai.coverage_status).to.eql('schedule_data_available');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/cities"
+          }
+        },
+        {
+          "name": "GET City Config & Hubs",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Returns city hubs and operators', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.data.city_id).to.eql('chennai');",
+                  "  pm.expect(json.data.hubs.length).to.be.above(0);",
+                  "  pm.expect(json.data.operators.length).to.be.above(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/cities/{{city}}"
+          }
+        },
+        {
+          "name": "GET City Transport Operators",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Returns operator list', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.data.length).to.be.above(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/cities/{{city}}/operators"
+          }
+        },
+        {
+          "name": "404 Pending/Unsupported City Isolation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });",
+                  "pm.test('Does not leak Chennai routes for coimbatore', function () {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/routes?city=coimbatore&q=1"
+          }
+        }
+      ]
     }
   ]
 }

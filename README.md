@@ -1,4 +1,4 @@
-# ZTransit - Public Transport Assistant
+# ZTransit Tamil Nadu — Public Transport Assistant
 
 **Z3Connect Internship Product Development Assignment**
 
@@ -6,7 +6,7 @@
 
 ## 1. Project Overview
 
-**ZTransit** is a full-stack, multi-city public transport assistant built initially for **Chennai, Tamil Nadu, India**, and architected to scale across other Indian cities via standardized GTFS data packs. Unlike consumer apps that simulate bus icons from static timetables, ZTransit enforces a strict **Three-Tier Provenance Model** (`Scheduled`, `Estimated`, `Live`, or `Unavailable`) so commuters always know whether arrival times and route geometries come from static schedules, heuristic/routing estimates, or genuine live telemetry.
+**ZTransit Tamil Nadu** is a full-stack, multi-city public transport assistant scoped strictly to **Tamil Nadu, India** (starting with **Chennai** and architected for **Coimbatore, Madurai, Tiruchirappalli, Salem, Tirunelveli, Erode, Vellore, Thoothukudi, and Thanjavur**). Unlike consumer apps that simulate bus icons from static timetables, ZTransit enforces a strict **Three-Tier Provenance Model** (`Scheduled`, `Estimated`, `Live`, or `Unavailable`) and **honest city coverage statuses** (`Fully available`, `Partially available`, `Schedule data available`, `Integration pending`, `Not yet supported`).
 
 ---
 
@@ -108,10 +108,10 @@ Detailed 12-point documentation (official docs, auth, captured payloads, rate li
 
 ## 9. Database Design
 
-- **Schema:** [`db/migrations/001_init_postgis_schema.sql`](db/migrations/001_init_postgis_schema.sql)
-- **Seed Metadata:** [`db/seeds/001_seed_chennai_metadata.sql`](db/seeds/001_seed_chennai_metadata.sql)
+- **Schema:** [`db/migrations/001_init_postgis_schema.sql`](db/migrations/001_init_postgis_schema.sql), [`db/migrations/002_tamil_nadu_multicity.sql`](db/migrations/002_tamil_nadu_multicity.sql), [`db/migrations/003_tamil_nadu_city_coverage.sql`](db/migrations/003_tamil_nadu_city_coverage.sql)
+- **Seed Metadata:** [`db/seeds/001_seed_chennai_metadata.sql`](db/seeds/001_seed_chennai_metadata.sql), [`db/seeds/002_seed_tamil_nadu_metadata.sql`](db/seeds/002_seed_tamil_nadu_metadata.sql), [`db/seeds/003_seed_tamil_nadu_cities_catalog.sql`](db/seeds/003_seed_tamil_nadu_cities_catalog.sql), [`db/seeds/004_tamil_nadu_data_sources.sql`](db/seeds/004_tamil_nadu_data_sources.sql)
 - **Sample Queries:** [`db/queries/sample_queries.sql`](db/queries/sample_queries.sql)
-- **Core Entities:** `cities`, `data_sources`, `dataset_imports`, `agencies`, `stops` (`GEOGRAPHY(Point, 4326)` + GIST index), `stop_aliases`, `routes`, `calendars`, `calendar_dates`, `shapes`, `trips`, `stop_times` (`(city_id, stop_id, departure_secs)` & `arrival_secs` indexes), `frequencies`, `route_patterns`, and gated `vehicle_positions` / `service_alerts`.
+- **Core Entities:** `states` (`TN`), `cities`, `city_hubs`, `transport_modes`, `data_sources`, `dataset_imports`, `agencies` (operators), `stops` (`GEOGRAPHY(Point, 4326)` + GIST index), `stop_aliases`, `routes`, `calendars`, `calendar_dates`, `shapes`, `trips`, `stop_times`, `frequencies`, `route_patterns`, `fare_attributes`, `fare_rules`, and gated `vehicle_positions` / `service_alerts`.
 
 ---
 
@@ -160,10 +160,14 @@ npm run dev:web
 
 ## 13. API Endpoint Documentation
 
+Full API reference and city onboarding guide: **[Tamil Nadu City Onboarding & API Guide](docs/phase-6/02-tamil-nadu-city-onboarding-and-api-guide.md)**.
+
 | Method | Endpoint | Description |
 | --- | --- | --- |
-| `GET` | `/api/health` | DB/PostGIS connectivity, loaded counts, capability flags |
-| `GET` | `/api/routes?city=chennai&q=21G` | Search bus routes by code or corridor |
+| `GET` | `/api/health` | DB/PostGIS connectivity, loaded counts, per-city live tracking capability flags |
+| `GET` | `/api/cities` | List Tamil Nadu cities with district, `coverage_status`, `is_active`, hubs, and operators |
+| `GET` | `/api/cities/:cityId` & `/operators` | City configuration, transit hubs, and registered transport operators |
+| `GET` | `/api/routes?city=chennai&q=21G` | Search transit routes by code, corridor, or `agencyId` |
 | `GET` | `/api/routes/:id?city=chennai` | Directional route patterns, ordered stops, fallback geometry |
 | `GET` | `/api/stops?city=chennai&q=Periyamedu` | Search stops by name or alias |
 | `GET` | `/api/stops/nearby?lat=13.0827&lon=80.2707&radius=600` | PostGIS nearby stops sorted by meter distance + serving routes |

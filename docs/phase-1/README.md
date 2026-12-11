@@ -17,3 +17,4 @@ This folder contains the formal Phase 1 deliverables for **ZTransit** under the 
 4. [Feature Prioritisation Matrix & MVP Scope](04-feature-prioritisation-and-mvp-scope.md)
 5. [User Stories & Acceptance Criteria](05-user-stories-and-acceptance-criteria.md)
 6. [Success Metrics & Risk Assessment](06-success-metrics-and-risk-assessment.md)
+7. [ZTransit Tamil Nadu — Existing Project Audit & Expansion Plan](07-tamil-nadu-expansion-audit.md)
