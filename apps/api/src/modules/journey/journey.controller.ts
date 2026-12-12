@@ -8,10 +8,10 @@ export const JourneySearchQuerySchema = z
     city: z.string().trim().min(1).max(40).default('chennai'),
     originLat: z.coerce.number().min(-90).max(90).optional(),
     originLon: z.coerce.number().min(-180).max(180).optional(),
-    originQuery: z.string().trim().min(2).max(120).optional(),
+    originQuery: z.string().trim().max(300).optional(),
     destLat: z.coerce.number().min(-90).max(90).optional(),
     destLon: z.coerce.number().min(-180).max(180).optional(),
-    destQuery: z.string().trim().min(2).max(120).optional(),
+    destQuery: z.string().trim().max(300).optional(),
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     departTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
     arriveTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
@@ -19,12 +19,16 @@ export const JourneySearchQuerySchema = z
     sortBy: z.enum(['fastest', 'fewest_transfers', 'least_walking']).default('fastest'),
   })
   .refine(
-    (d) => (d.originLat !== undefined && d.originLon !== undefined) || d.originQuery !== undefined,
-    { message: 'Provide either originLat/originLon or originQuery.' },
+    (d) =>
+      (d.originLat !== undefined && d.originLon !== undefined) ||
+      (d.originQuery !== undefined && d.originQuery.length >= 2),
+    { message: 'Provide either originLat/originLon or originQuery (min 2 chars).' },
   )
   .refine(
-    (d) => (d.destLat !== undefined && d.destLon !== undefined) || d.destQuery !== undefined,
-    { message: 'Provide either destLat/destLon or destQuery.' },
+    (d) =>
+      (d.destLat !== undefined && d.destLon !== undefined) ||
+      (d.destQuery !== undefined && d.destQuery.length >= 2),
+    { message: 'Provide either destLat/destLon or destQuery (min 2 chars).' },
   );
 
 function parseTimeToSecs(hhmm: string): number {
